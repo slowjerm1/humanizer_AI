@@ -88,6 +88,8 @@
               <button id="btn-editor-grammar" class="btn small">Fix grammar</button>
               <button id="btn-editor-analyse" class="btn primary small">Analyse draft</button>
               <button id="btn-editor-improve-all" class="btn small">Improve whole text</button>
+              <button id="btn-editor-undo" class="btn small" disabled
+                      title="Nothing to undo yet.">Undo</button>
               <button id="btn-editor-clear" class="btn small">Clear marks</button>
             </div>
           </div>
@@ -97,7 +99,7 @@
                  spellcheck="true"
                  data-placeholder="Paste or write a draft here, then press Analyse draft. Select any sentence to bring up Improve, Rewrite, Continue writing, Cite and Plagiarise checks."></div>
             <div id="synonym-popover" class="synonym-popover" hidden></div>
-            <div id="floating-toolbar" class="floating-toolbar" hidden>
+            <div id="floating-toolbar" class="floating-toolbar" hidden role="toolbar" aria-label="Sentence actions">
               <button data-action="improve">Improve</button>
               <button data-action="rewrite">Rewrite</button>
               <button data-action="continue">Continue writing</button>
@@ -107,8 +109,12 @@
             </div>
           </div>
 
+          <div id="editor-selection-bar" class="selection-bar">
+            <span id="editor-selection-label" class="muted">Click a sentence to act on it.</span>
+            <button id="btn-editor-improve-sentence" class="btn small primary">Improve sentence</button>
+          </div>
           <div class="doc-foot">
-            <span class="muted">Everything runs on this machine. Selections act on the highlighted sentence only.</span>
+            <span class="muted">Everything runs on this machine. Actions apply to the highlighted sentence only.</span>
             <div>
               <button id="btn-editor-copy" class="btn small">Copy</button>
               <button id="btn-editor-download" class="btn small">Download .txt</button>

@@ -19,6 +19,7 @@ const ed = {
   activeIndex: null,
   report: null,
   busy: false,
+  history: [],          // snapshots of sentences, newest last
 };
 
 const eq = (selector) => document.querySelector(selector);
@@ -183,6 +184,14 @@ async function edAnalyse(silent) {
     edRender();
     edRenderScore(report);
     edRenderFindings(report.readiness);
+    if (ed.activeIndex !== null && ed.activeIndex < ed.sentences.length) {
+      const keep = eq("#editor-surface").querySelector(`.sentence[data-index="${ed.activeIndex}"]`);
+      if (keep) keep.classList.add("active");
+      edUpdateSelectionLabel();
+    } else if (ed.sentences.length) {
+      ed.activeIndex = 0;
+      edUpdateSelectionLabel();
+    }
     edRenderGrammar(report.readiness ? await edGrammar(true) : null);
     if (!silent) {
       edLog(
@@ -259,36 +268,126 @@ function edHideToolbar() {
     .forEach((el) => el.classList.remove("active"));
 }
 
-function edShowToolbar() {
-  const selection = window.getSelection();
-  if (!selection || !selection.rangeCount || selection.isCollapsed) {
-    edHideToolbar();
-    return;
-  }
+function edSentenceUnder(node) {
+  const element = node && node.nodeType === 1 ? node : node && node.parentElement;
+  return element ? element.closest(".sentence") : null;
+}
+
+/**
+ * Show the sentence actions.
+ *
+ * A plain click counts: requiring a text selection meant most people never saw
+ * the toolbar at all, so Improve/Rewrite/Continue looked like dead buttons.
+ * When text is selected the toolbar follows the selection; otherwise it sits
+ * over the sentence that was clicked.
+ */
+function edShowToolbar(useSelection = true) {
   const surface = eq("#editor-surface");
-  if (!surface.contains(selection.anchorNode)) return;
-  const anchor = selection.anchorNode.nodeType === 1
-    ? selection.anchorNode
-    : selection.anchorNode.parentElement;
-  const sentenceEl = anchor.closest(".sentence");
+  if (!surface) return;
+  const toolbar = eq("#floating-toolbar");
+  const selection = window.getSelection();
+  let sentenceEl = null;
+  let rect = null;
+
+  if (useSelection && selection && selection.rangeCount && !selection.isCollapsed) {
+    if (surface.contains(selection.anchorNode)) {
+      sentenceEl = edSentenceUnder(selection.anchorNode);
+      rect = selection.getRangeAt(0).getBoundingClientRect();
+    }
+  }
+  if (!sentenceEl && ed.activeIndex !== null) {
+    sentenceEl = surface.querySelector(`.sentence[data-index="${ed.activeIndex}"]`);
+  }
   if (!sentenceEl) { edHideToolbar(); return; }
+  if (!rect) rect = sentenceEl.getBoundingClientRect();
+  if (!rect || (!rect.width && !rect.height)) rect = sentenceEl.getBoundingClientRect();
 
   document.querySelectorAll(".doc-surface .sentence.active")
     .forEach((el) => el.classList.remove("active"));
   sentenceEl.classList.add("active");
   ed.activeIndex = Number(sentenceEl.dataset.index);
 
-  const toolbar = eq("#floating-toolbar");
   const wrap = surface.parentElement.getBoundingClientRect();
-  const rect = selection.getRangeAt(0).getBoundingClientRect();
   toolbar.hidden = false;
-  const left = Math.min(Math.max(rect.left - wrap.left + rect.width / 2, 130), wrap.width - 130);
+  const width = toolbar.offsetWidth || 520;
+  const left = Math.min(
+    Math.max(rect.left - wrap.left + Math.min(rect.width, 360) / 2, width / 2 + 8),
+    Math.max(wrap.width - width / 2 - 8, width / 2 + 8)
+  );
   toolbar.style.left = `${left}px`;
-  toolbar.style.top = `${Math.max(rect.top - wrap.top - 8, 34)}px`;
+  toolbar.style.top = `${Math.max(rect.top - wrap.top - 8, 38)}px`;
+  edUpdateSelectionLabel();
+}
+
+function edUpdateSelectionLabel() {
+  const label = eq("#editor-selection-label");
+  if (!label) return;
+  if (ed.activeIndex === null) {
+    label.textContent = "Click a sentence to act on it.";
+    return;
+  }
+  const sentence = ed.sentences[ed.activeIndex];
+  const preview = sentence ? sentence.text.slice(0, 90) : "";
+  label.innerHTML = `Editing <strong>sentence ${ed.activeIndex + 1}</strong>` +
+    (preview ? ` — “${edEscape(preview)}${(sentence.text || "").length > 90 ? "…" : ""}”` : "");
+}
+
+/* ------------- undo ------------- */
+
+/*
+ * Every destructive action (whole-draft Improve, tone rewrite, grammar repair,
+ * sentence rewrite) pushes a snapshot first, so a rewrite the writer dislikes
+ * costs one click to undo rather than a re-paste. Snapshots are capped: the
+ * point is a safety net, not a document history service.
+ */
+const ED_HISTORY_LIMIT = 20;
+
+function edSnapshot() {
+  if (!ed.sentences.length) return;
+  const current = JSON.stringify(ed.sentences.map((item) => item.text));
+  const last = ed.history[ed.history.length - 1];
+  if (last && JSON.stringify(last.map((item) => item.text)) === current) return;
+  ed.history.push(ed.sentences.map((item) => ({ ...item })));
+  if (ed.history.length > ED_HISTORY_LIMIT) ed.history.shift();
+  edUpdateUndoButton();
+}
+
+function edUpdateUndoButton() {
+  const button = eq("#btn-editor-undo");
+  if (!button) return;
+  const depth = ed.history.length;
+  button.disabled = depth === 0 || ed.busy;
+  button.textContent = depth ? `Undo (${depth})` : "Undo";
+  button.title = depth
+    ? "Restore the text as it was before the last action"
+    : "Nothing to undo yet.";
+}
+
+async function edUndo() {
+  if (ed.busy || !ed.history.length) {
+    edToast("Nothing to undo yet.");
+    return;
+  }
+  ed.busy = true;
+  try {
+    ed.sentences = ed.history.pop();
+    ed.activeIndex = null;
+    edRender();
+    edUpdateUndoButton();
+    await edAnalyse(true);
+    edLog("Undid the last action", `${ed.history.length} step(s) still available`);
+  } catch (error) {
+    edToast(error.message);
+  } finally {
+    ed.busy = false;
+    edUpdateUndoButton();
+  }
 }
 
 async function edReplaceSentence(index, text, label) {
   if (!text || !text.trim()) return;
+  const unchanged = ed.sentences[index] && ed.sentences[index].text.trim() === text.trim();
+  if (!unchanged) edSnapshot();
   ed.sentences[index] = { text: text.trim(), label: label || "human", score: 0 };
   edRender();
   await edAnalyse(true);
@@ -361,7 +460,16 @@ async function edAction(action) {
   } finally {
     ed.busy = false;
     [...toolbar.querySelectorAll("button")].forEach((b) => { b.disabled = false; });
-    edHideToolbar();
+    // The action rewrote or re-quoted that sentence, so re-anchor on it: the
+    // writer can chain Improve -> Shorten without hunting for the sentence
+    // again, which is the whole point of the toolbar. Only hide it when the
+    // action destroyed the sentence positions (whole-draft actions).
+    if (ed.activeIndex !== null && ed.sentences[ed.activeIndex]) {
+      edShowToolbar(false);
+      edUpdateSelectionLabel();
+    } else {
+      edHideToolbar();
+    }
   }
 }
 
@@ -432,11 +540,14 @@ function edInit() {
   document.addEventListener("mouseup", (event) => {
     if (eq("#page-editor") && !eq("#page-editor").classList.contains("active")) return;
     if (eq("#floating-toolbar").contains(event.target)) return;
-    setTimeout(edShowToolbar, 0);
+    if (!surface.contains(event.target)) return;
+    setTimeout(() => edShowToolbar(true), 0);
   });
   document.addEventListener("keyup", (event) => {
     if (event.key.startsWith("Arrow") || event.key === "Shift") {
-      if (eq("#page-editor") && eq("#page-editor").classList.contains("active")) setTimeout(edShowToolbar, 0);
+      if (eq("#page-editor") && eq("#page-editor").classList.contains("active")) {
+        setTimeout(() => edShowToolbar(true), 0);
+      }
     }
   });
   document.addEventListener("mousedown", (event) => {
@@ -444,11 +555,17 @@ function edInit() {
   });
 
   surface.addEventListener("click", (event) => {
+    const sentenceEl = event.target.closest(".sentence");
+    if (sentenceEl && !event.target.closest("[data-syn]")) {
+      ed.activeIndex = Number(sentenceEl.dataset.index);
+      edShowToolbar(false);
+      return;
+    }
     const target = event.target.closest("[data-syn]");
     if (!target) { eq("#synonym-popover").hidden = true; return; }
-    const sentenceEl = target.closest(".sentence");
-    if (!sentenceEl) return;
-    const index = Number(sentenceEl.dataset.index);
+    const synSentence = target.closest(".sentence");
+    if (!synSentence) return;
+    const index = Number(synSentence.dataset.index);
     const start = Number(target.dataset.syn);
     const entry = ed.synonyms.find(
       (item) => item.sentence === index && item.start === start
@@ -463,8 +580,20 @@ function edInit() {
     edApplySynonym(button.dataset.synSentence, button.dataset.synStart, button.dataset.synEnd, button.dataset.synWord);
   });
 
+  eq("#btn-editor-improve-sentence").addEventListener("click", () => {
+    if (ed.activeIndex === null) { edToast("Click a sentence first."); return; }
+    edAction("improve");
+  });
   eq("#btn-editor-grammar").addEventListener("click", () => edFixGrammar());
-  eq("#btn-editor-grammar-panel").addEventListener("click", () => edRenderGrammar(edGrammar(false)));
+  eq("#btn-editor-grammar-panel").addEventListener("click", async () => {
+    const button = eq("#btn-editor-grammar-panel");
+    button.disabled = true;
+    try {
+      edRenderGrammar(await edGrammar(false));
+    } finally {
+      button.disabled = false;
+    }
+  });
   eq("#btn-editor-retone").addEventListener("click", () => edRetone());
   eq("#floating-toolbar").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
@@ -479,6 +608,7 @@ function edInit() {
     edGlobalFix(minSeverity);
   });
 
+  eq("#btn-editor-undo").addEventListener("click", edUndo);
   eq("#btn-editor-analyse").addEventListener("click", () => edAnalyse(false));
   eq("#btn-editor-improve-all").addEventListener("click", () => edGlobalFix("medium"));
   eq("#btn-editor-clear").addEventListener("click", () => {
@@ -507,10 +637,13 @@ async function edGlobalFix(minSeverity) {
   const button = eq("#btn-editor-improve-all");
   button.disabled = true;
   button.textContent = "Working…";
+  ed.busy = true;
   try {
     const result = await edApi("/coach", {
       text, max_attempts: 4, min_severity: minSeverity, rewrite_level: "balanced",
     });
+    const changed = result.final.text.trim() !== text;
+    if (changed) edSnapshot();
     ed.sentences = [{ text: result.final.text, label: "human", score: 0 }];
     edRender();
     await edAnalyse(true);
@@ -525,10 +658,13 @@ async function edGlobalFix(minSeverity) {
   } finally {
     button.disabled = false;
     button.textContent = "Improve whole text";
+    ed.busy = false;
+    edUpdateUndoButton();
   }
 }
 
 document.addEventListener("DOMContentLoaded", edInit);
+document.addEventListener("DOMContentLoaded", edUpdateUndoButton);
 if (document.readyState !== "loading") edInit();
 
 
@@ -624,6 +760,7 @@ async function edFixGrammar() {
   button.disabled = true;
   try {
     const result = await edApi("/grammar/fix", { text });
+    edSnapshot();
     ed.sentences = [{ text: result.text, label: "human", score: 0 }];
     edRender();
     await edAnalyse(true);
@@ -660,6 +797,7 @@ async function edRetone() {
   button.textContent = "Rewriting…";
   try {
     const result = await edApi("/retone", { text, preset, max_attempts: 2 });
+    edSnapshot();
     ed.sentences = [{ text: result.final.text, label: "human", score: 0 }];
     edRender();
     await edAnalyse(true);
