@@ -19,6 +19,7 @@
       <button data-page="dashboard" class="nav-item active">Dashboard</button>
       <button data-page="editor" class="nav-item">Humaniser Editor</button>
       <button data-page="writing" class="nav-item">AI Writing Studio</button>
+      <button data-page="writing-tools" class="nav-item">Writing Tools</button>
       <button data-page="detector" class="nav-item">AI Detector</button>
       <button data-page="paraphrase" class="nav-item">Paraphrasing</button>
       <button data-page="academic" class="nav-item">Academic Writing</button>
@@ -236,6 +237,38 @@
             <details><summary>Applied changes</summary><div id="changes-table"></div></details>
             <div id="mode-comparison"></div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-writing-tools" class="page">
+      <div class="grid two">
+        <div class="panel">
+          <h2>Local writing tools</h2>
+          <p class="hint">These tools use the Ollama model installed on this computer. They do not use hosted AI services. Install and start Ollama, then choose the model in AI Writing Studio.</p>
+          <label>Source text</label>
+          <textarea id="tools-input" class="editor tall" placeholder="Paste text to proofread, summarise, translate or continue…"></textarea>
+          <div class="control-row">
+            <label>Summary length<select id="tools-summary-length">
+              <option value="short">Short</option><option value="medium" selected>Medium</option><option value="detailed">Detailed</option>
+            </select></label>
+            <label>Translate into<input id="tools-target-language" type="text" maxlength="80" placeholder="e.g. French, Twi, Spanish"></label>
+          </div>
+          <label>Additional context for continuation (optional)</label>
+          <textarea id="tools-context" class="editor medium" placeholder="Relevant facts or notes the continuation may use…"></textarea>
+          <div class="quick-actions">
+            <button id="btn-tool-grammar" class="btn primary">Correct grammar</button>
+            <button id="btn-tool-summary" class="btn">Summarise</button>
+            <button id="btn-tool-translate" class="btn">Translate</button>
+            <button id="btn-tool-continue" class="btn">Continue writing</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Result</h2>
+            <button id="btn-tools-copy" class="btn small">Copy result</button></div>
+          <textarea id="tools-output" class="editor tall" readonly placeholder="Your local AI result will appear here…"></textarea>
+          <div id="tools-status" class="muted"></div>
+          <p class="hint">Review results before use. Grammar correction may alter punctuation; summaries may omit detail; translations require fluent review for specialist or high-stakes content; generated continuations must be fact-checked.</p>
         </div>
       </div>
     </section>
