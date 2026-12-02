@@ -45,12 +45,15 @@ def test_protected_citations_numbers_urls_and_acronyms_round_trip():
     config = WritingConfig(mode=WritingMode.ACADEMIC)
     source = (
         "The WHO report (Davis et al., 2024) found a 12.5% increase "
-        "across 3,200 cases. See https://example.org/report and NHS."
+        "across 3,200 cases on 2026-12-02 with a budget of £500. "
+        "See https://example.org/report and NHS."
     )
     masked, protected = _protect_spans(source, config)
 
     assert "(Davis et al., 2024)" not in masked
     assert "12.5%" not in masked
+    assert "2026-12-02" not in masked
+    assert "£500" not in masked
     assert "https://example.org/report" not in masked
     assert "WHO" not in masked
     assert _restore_spans(masked, protected) == source
