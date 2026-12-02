@@ -22,7 +22,7 @@ def test_grammar_correction_protects_citations_and_numbers(monkeypatch):
 
     assert "12.5%" not in captured["prompt"]
     assert "(Davis et al., 2024)" not in captured["prompt"]
-    assert result["text"] == "The corrected result is 12.5%."
+    assert result["text"] == "The corrected result is 12.5% (Davis et al., 2024)."
     assert result["task"] == "grammar"
 
 
