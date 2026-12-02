@@ -71,8 +71,11 @@ Open **http://localhost:8000** for the web interface and **http://localhost:8000
 humaniseai info
 humaniseai write --mode human_written --seed 42 < input.txt > output.txt
 humaniseai write --mode academic --report report.json < draft.txt
+humaniseai detect draft.txt --output-dir reports
+humaniseai evaluate draft.txt --modes human_written,simple,academic
 humaniseai robustness --attack zero_width_space < input.txt
 humaniseai robustness < input.txt > robustness.json
+humaniseai serve --port 8000
 ```
 
 ## Writing modes

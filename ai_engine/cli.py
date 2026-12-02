@@ -64,6 +64,60 @@ def _cmd_build_lexicon(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_detect(args: argparse.Namespace) -> int:
+    from detection_engine.reports import save_report
+    from detection_engine.service import DetectionService
+
+    text = _read_input(args.input)
+    service = DetectionService()
+    report = service.analyse(text)
+    print(f"Report:    {report['report_id']}")
+    print(f"Score:     {report['score']:.1f}% — {report['category']}")
+    print(f"Confidence:{report['uncertainty']['confidence']:>8} "
+          f"(band {report['uncertainty']['lower_bound']}–{report['uncertainty']['upper_bound']})")
+    print(f"Words:     {report['metadata']['word_count']}")
+    if args.output_dir:
+        paths = save_report(report, args.output_dir)
+        print(f"JSON:      {paths['json']}")
+        print(f"HTML:      {paths['html']}")
+    if args.json:
+        print(json.dumps(report, indent=2))
+    return 0
+
+
+def _cmd_evaluate(args: argparse.Namespace) -> int:
+    from ai_engine.evaluation import evaluate_modes
+
+    modes = None
+    if args.modes:
+        modes = [WritingMode(item.strip()) for item in args.modes.split(",") if item.strip()]
+    engine = build_engine(load_lexicon())
+    result = evaluate_modes(engine, _read_input(args.input), modes)
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return 0
+    header = f"{'mode':16s} {'words':>6s} {'avg sent':>9s} {'readability':>12s} {'AI phrases':>11s} {'warnings':>9s}"
+    print(header)
+    print("-" * len(header))
+    for mode in result["modes"]:
+        metrics = mode["metrics"]
+        print(
+            f"{mode['mode']:16s} {metrics['word_count']:6.0f} "
+            f"{metrics['avg_sentence_length']:9.1f} {metrics['flesch_reading_ease']:12.1f} "
+            f"{metrics['ai_phrase_density']:11.2f} {mode['quality']['warnings']:9d}"
+        )
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+    except ImportError as exc:
+        raise SystemExit("Serving requires uvicorn: pip install uvicorn") from exc
+    uvicorn.run("backend.app.main:app", host=args.host, port=args.port, reload=args.reload)
+    return 0
+
+
 def _cmd_robustness(args: argparse.Namespace) -> int:
     text = _read_input(args.input)
     if args.attack:
@@ -122,6 +176,26 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--force", action="store_true")
     build.add_argument("--export-examples", action="store_true")
     build.set_defaults(func=_cmd_build_lexicon)
+
+    detect = subparsers.add_parser("detect", help="Analyse text for AI-like characteristics.")
+    detect.add_argument("input", nargs="?", help="Input file (default: stdin)")
+    detect.add_argument("--output-dir", help="Write JSON and HTML reports to this directory")
+    detect.add_argument("--json", action="store_true", help="Print the full JSON report")
+    detect.set_defaults(func=_cmd_detect)
+
+    evaluate = subparsers.add_parser(
+        "evaluate", help="Compare writing modes on quality and preservation metrics."
+    )
+    evaluate.add_argument("input", nargs="?", help="Input file (default: stdin)")
+    evaluate.add_argument("--modes", help="Comma-separated modes (default: five core modes)")
+    evaluate.add_argument("--json", action="store_true", help="Print the full JSON result")
+    evaluate.set_defaults(func=_cmd_evaluate)
+
+    serve = subparsers.add_parser("serve", help="Run the local web application.")
+    serve.add_argument("--host", default="0.0.0.0")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--reload", action="store_true")
+    serve.set_defaults(func=_cmd_serve)
 
     robustness = subparsers.add_parser(
         "robustness", help="Apply RAID attacks or evaluate detector robustness."
