@@ -162,7 +162,7 @@ def _protect_spans(text: str, config: WritingConfig) -> tuple[str, dict[str, str
         patterns.append(_CITATION_RE)
     patterns.append(_NUMBER_RE)
     if config.preserve_technical_terms:
-        patterns.extend([_ACRONYM_RE, r"\\b[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)+\\b"])
+        patterns.extend([_ACRONYM_RE, r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b"])
     combined = re.compile("|".join(f"(?:{pattern})" for pattern in patterns))
     protected: dict[str, str] = {}
 
