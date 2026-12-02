@@ -12,8 +12,9 @@ def test_grammar_correction_protects_citations_and_numbers(monkeypatch):
 
     def fake_run(prompt, model=None, max_tokens=2048):
         captured["prompt"] = prompt
-        token = re.search(r"HUMANISEAIKEEP\d{5}TOKEN", prompt).group(0)
-        return f"The corrected result is {token}."
+        tokens = re.findall(r"HUMANISEAIKEEP\\d{5}TOKEN", prompt)
+        assert len(tokens) == 2
+        return f"The corrected result is {tokens[0]} {tokens[1]}."
 
     monkeypatch.setattr(local_writing_tools, "_run", fake_run)
     result = local_writing_tools.grammar_correct(
