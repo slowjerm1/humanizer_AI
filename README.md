@@ -27,6 +27,7 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | Rewrite-and-verify coach | Rewrites, re-audits and repeats up to four passes, stopping on `clean`, `no_change`, `no_further_action` or budget, and returning every attempt with its before/after numbers |
 | Originality check | Local 8-gram comparison against sources you supply (pasted text or a folder of TXT/MD/DOCX/PDF), with located excerpts and an explicit "this never searches the web" scope note |
 | AI Writing Studio | Eleven writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions, optional local Ollama model |
+| Writing Tools | Local-model grammar correction, short/medium/detailed summaries, translation into a named language, and context-aware continuation |
 | Human-Written mode | Reduces formulaic phrasing, varies sentences, uses natural vocabulary and contractions while preserving meaning, citations and terminology |
 | Academic Writing | Academic register with citations, technical terms and qualifications protected |
 | Paraphrasing | Restructures clauses (not just words) while preserving meaning |
@@ -187,6 +188,10 @@ python training/scripts/evaluate_detector.py data/detection/labelled.csv
 
 The CSV needs `text` and `label` columns (`human`/`ai` or `0`/`1`). Training uses scikit-learn logistic regression over the same linguistic features and stores honest holdout metrics in `models/detection_models/metadata.json`. No transformer is required.
 
+### Local writing tools
+
+The **Writing Tools** workspace exposes four additional Ollama-powered tasks: grammar correction, short/medium/detailed summarisation, translation into a specified language, and context-aware continuation. These endpoints require a running local Ollama model; unlike the main rewrite endpoint, they do not silently substitute deterministic output when the model is unavailable. They are available at `POST /api/v1/tools/grammar`, `/tools/summarize`, `/tools/translate` and `/tools/continue`. Grammar correction protects selected citations and factual spans and rejects output if protected placeholders are lost. Summaries and translations are not semantically guaranteed; review them before use.
+
 ### Optional local generative writing model
 
 Install Ollama, download a local model (for example `ollama pull qwen2.5:7b`), then enable **Use Ollama on this computer** in the AI Writing Studio. The adapter protects citations, numerical expressions, URLs, acronyms and selected named entities before inference, restores them after rewriting, and applies the existing quality checks. If a protected span or critical QA check fails, the model output is rejected and the deterministic engine is used. Inference is limited to loopback addresses; remote Ollama hosts are deliberately blocked.
@@ -331,7 +336,7 @@ ai_engine/             Shared writing engine, configuration, lexicon, transforms
 detection_engine/      Features, heuristic scoring, optional classifier, reports
 document_processing/   TXT/DOCX/PDF extraction, export, segmentation
 backend/app/           FastAPI application
-  api/v1/              Writing, detection, comparison, documents, history, models
+  api/v1/              Writing, local writing tools, detection, comparison, documents, history, models
   services/            Writing, detection, comparison, quality, documents, history, cache
   database/            SQLite schema, tuned connections and persistence
 frontend/              Local single-page web interface (no build step); editor.js is the Humaniser Editor
