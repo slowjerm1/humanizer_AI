@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 WORD_RE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)?")
 TOKEN_RE = re.compile(r"\s+|[^\W\d_]+(?:['’][^\W\d_]+)?|\d+(?:[.,]\d+)*|[^\w\s]", re.UNICODE)
 SENTENCE_END = {".", "!", "?"}
+# A sentence-start test only needs to see the last few characters, so the
+# "is this after terminal punctuation" scan is bounded rather than closing over
+# the entire document as it is rebuilt character by character in the splitter.
+_START_WINDOW = 64
 CLOSERS = "\"'”’)]}"
 ABBREVIATIONS = {
     "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e",
@@ -71,7 +76,7 @@ def sentence_spans(text: str) -> list[Span]:
             k += 1
         boundary = k >= n or text[k].isspace()
         if boundary and ch == ".":
-            prefix = text[start:i]
+            prefix = text[max(start, i - _START_WINDOW):i]
             m = re.search(r"([A-Za-z](?:[A-Za-z.]*))[.]$", prefix + ".")
             token = m.group(1).lower().rstrip(".") if m else ""
             if token in ABBREVIATIONS or (len(token) == 1 and token.isalpha()):
@@ -138,8 +143,14 @@ def normalize_spacing(text: str) -> str:
     return "\n".join(cleaned).strip()
 
 
+@lru_cache(maxsize=16_384)
 def count_syllables(word: str) -> int:
-    """Estimate syllables with a vowel-group heuristic (minimum one)."""
+    """Estimate syllables with a vowel-group heuristic (minimum one).
+
+    Pure and repeated heavily by readability and feature extraction, so results
+    are memoised by word form. The bounded cache keeps memory flat on large
+    documents while removing the regex work for every repeated word.
+    """
     w = re.sub(r"[^a-z]", "", word.lower())
     if not w:
         return 0

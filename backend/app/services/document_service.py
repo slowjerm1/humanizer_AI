@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ai_engine.config import WritingConfig
@@ -91,31 +93,64 @@ def get_document(document_id: str) -> dict | None:
     return row
 
 
+def _batch_workers(file_count: int) -> int:
+    """Bound concurrency to available CPUs; never oversubscribe a small batch."""
+    configured = settings.batch_workers
+    if configured > 0:
+        return min(configured, file_count)
+    return max(1, min(file_count, os.cpu_count() or 1, 4))
+
+
+def _batch_item(
+    data: bytes,
+    filename: str,
+    mime: str | None,
+    operation: str,
+    config: WritingConfig | None,
+    ocr: bool,
+) -> dict:
+    """Process one file, converting any failure into a per-file error result."""
+    try:
+        document = upload(data, filename, mime, ocr=ocr)
+        item = {
+            "filename": filename,
+            "status": "ok",
+            "document_id": document["id"],
+            "word_count": document["word_count"],
+        }
+        if operation == "rewrite":
+            rewritten = rewrite_document(document["id"], config)
+            item["text"] = rewritten["text"]
+            item["sections_processed"] = rewritten["sections_processed"]
+        return item
+    except Exception as exc:  # noqa: BLE001 - batch isolation is intentional
+        return {"filename": filename, "status": "error", "error": str(exc)}
+
+
 def batch_upload(
     files: list[tuple[bytes, str, str | None]],
     operation: str = "extract",
     config: WritingConfig | None = None,
     ocr: bool = False,
 ) -> list[dict]:
-    """Process several documents independently, isolating per-file errors."""
-    results: list[dict] = []
-    for data, filename, mime in files:
-        try:
-            document = upload(data, filename, mime, ocr=ocr)
-            item = {
-                "filename": filename,
-                "status": "ok",
-                "document_id": document["id"],
-                "word_count": document["word_count"],
-            }
-            if operation == "rewrite":
-                rewritten = rewrite_document(document["id"], config)
-                item["text"] = rewritten["text"]
-                item["sections_processed"] = rewritten["sections_processed"]
-            results.append(item)
-        except Exception as exc:  # noqa: BLE001 - batch isolation is intentional
-            results.append({"filename": filename, "status": "error", "error": str(exc)})
-    return results
+    """Process several documents independently, isolating per-file errors.
+
+    Files are independent, so extraction and rewriting run on a small bounded
+    thread pool (document parsing and the writing engine release the GIL while
+    doing I/O and regex work). Results keep the input order, and one bad file
+    still never fails the batch.
+    """
+    if not files:
+        return []
+    workers = _batch_workers(len(files))
+    if workers == 1:
+        return [_batch_item(data, name, mime, operation, config, ocr) for data, name, mime in files]
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="batch") as pool:
+        futures = [
+            pool.submit(_batch_item, data, name, mime, operation, config, ocr)
+            for data, name, mime in files
+        ]
+        return [future.result() for future in futures]
 
 
 def list_documents(limit: int = 50, offset: int = 0) -> list[dict]:

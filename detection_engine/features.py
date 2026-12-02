@@ -14,6 +14,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 
 from ai_engine import resources
 from ai_engine.textutils import count_syllables, sentence_spans, words
@@ -76,14 +77,35 @@ class FeatureSet:
 def _ngram_repetition(tokens: list[str], n: int) -> float:
     if len(tokens) < n + 1:
         return 0.0
-    ngrams = [tuple(tokens[i:i + n]) for i in range(len(tokens) - n + 1)]
+    # A generator avoids materialising every window as its own list first; the
+    # resulting counts are identical, so scores do not change.
+    window_count = len(tokens) - n + 1
+    ngrams = (tuple(tokens[i:i + n]) for i in range(window_count))
     counts = Counter(ngrams)
     repeated = sum(count - 1 for count in counts.values() if count > 1)
-    return repeated / len(ngrams)
+    return repeated / window_count
 
 
 def _ratio(part: float, whole: float) -> float:
     return part / whole if whole else 0.0
+
+
+_PASSIVE_RE = re.compile(r"^[a-z]+(?:ed|en)$")
+_AI_PHRASE_RE = None
+
+
+def _ai_phrase_re():
+    """One alternation over all phrases beats a per-phrase document scan."""
+    global _AI_PHRASE_RE
+    if _AI_PHRASE_RE is None:
+        ordered = sorted(AI_PHRASES, key=len, reverse=True)
+        _AI_PHRASE_RE = re.compile("|".join(re.escape(phrase) for phrase in ordered))
+    return _AI_PHRASE_RE
+
+
+def ai_phrase_hits(text: str) -> int:
+    """Count formulaic AI phrases in ``text`` with a single regex pass."""
+    return len(_ai_phrase_re().findall(text.lower()))
 
 
 def extract_features(text: str) -> FeatureSet:
@@ -107,14 +129,14 @@ def extract_features(text: str) -> FeatureSet:
     flesch = 0.0
     if word_count and sentence_count:
         flesch = 206.835 - 1.015 * (word_count / sentence_count) - 84.6 * (syllables / word_count)
-    ai_phrase_count = sum(text.lower().count(phrase) for phrase in AI_PHRASES)
+    ai_phrase_count = ai_phrase_hits(text)
     hedge_count = sum(1 for token in lower_tokens if token in HEDGES)
     nominalizations = sum(
         1 for token in lower_tokens if token.endswith(NOMINALIZATION_SUFFIXES) and len(token) > 6
     )
     passive = 0
     for index in range(len(lower_tokens) - 1):
-        if lower_tokens[index] in BE_VERBS and re.match(r"^[a-z]+(ed|en)$", lower_tokens[index + 1]):
+        if lower_tokens[index] in BE_VERBS and _PASSIVE_RE.match(lower_tokens[index + 1]):
             passive += 1
     starters = 0
     for sentence in sentences:
@@ -168,11 +190,22 @@ def extract_features(text: str) -> FeatureSet:
 
 
 def sentence_feature_dict(sentence: str) -> dict[str, float]:
-    """Compact feature set used for sentence-level highlighting."""
+    """Compact feature set used for sentence-level highlighting.
+
+    Memoised because identical sentences (boilerplate, repeated headings, or a
+    re-run over a large document) would otherwise repeat the same tokenisation
+    and phrase scans. Results are returned as a fresh dict so callers can never
+    mutate the cached value.
+    """
+    return dict(_sentence_features(sentence))
+
+
+@lru_cache(maxsize=8_192)
+def _sentence_features(sentence: str) -> dict[str, float]:
     tokens = words(sentence)
     lower = [token.lower() for token in tokens]
     count = len(tokens)
-    ai_hits = sum(sentence.lower().count(phrase) for phrase in AI_PHRASES)
+    ai_hits = len(_ai_phrase_re().findall(sentence.lower()))
     hedges = sum(1 for token in lower if token in HEDGES)
     nominalizations = sum(
         1 for token in lower if token.endswith(NOMINALIZATION_SUFFIXES) and len(token) > 6

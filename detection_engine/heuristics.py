@@ -295,9 +295,9 @@ def _example_for(key: str, sentences: list[str]) -> str:
     if key in {"very_short_sentences", "sentence_length_variation"}:
         return min(sentences, key=lambda sentence: len(sentence.split()))
     if key == "ai_phrase_density":
-        from detection_engine.features import AI_PHRASES
+        from detection_engine.features import ai_phrase_hits
 
-        return max(sentences, key=lambda sentence: sum(sentence.lower().count(p) for p in AI_PHRASES))
+        return max(sentences, key=ai_phrase_hits)
     if key == "ai_starter_ratio":
         from detection_engine.features import AI_STARTERS
 
@@ -306,10 +306,14 @@ def _example_for(key: str, sentences: list[str]) -> str:
                 return sentence
         return sentences[0]
     if key == "mean_word_length":
-        return max(
-            sentences,
-            key=lambda sentence: sum(len(word) for word in sentence.split()) / max(1, len(sentence.split())),
-        )
+        def average_word_length(sentence: str) -> float:
+            parts = sentence.split()
+            return sum(len(word) for word in parts) / max(1, len(parts))
+
+        return max(sentences, key=average_word_length)
     if key == "trigram_repetition":
-        return max(sentences, key=lambda sentence: len(sentence.split()))
+        def word_count(sentence: str) -> int:
+            return len(sentence.split())
+
+        return max(sentences, key=word_count)
     return sentences[0]
