@@ -39,6 +39,7 @@ const PAGE_TITLES = {
   dashboard: ["Dashboard", "Local writing, detection and quality assurance"],
   editor: ["Humaniser Editor", "Competitor-style editor: highlighted tells, score card and one-click fixes"],
   writing: ["AI Writing Studio", "Generate and transform text with configurable modes"],
+  "writing-tools": ["Writing Tools", "Grammar, summaries, translation and continuation using local AI"],
   detector: ["AI Detector", "Independent linguistic analysis with uncertainty"],
   paraphrase: ["Paraphrasing", "Sentence and paragraph rewriting"],
   academic: ["Academic Writing", "Scholarly refinement with citation protection"],
