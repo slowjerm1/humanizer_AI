@@ -12,7 +12,11 @@ router = APIRouter(tags=["history"])
 
 @router.get("/history")
 async def history(kind: str = "all", limit: int = 50, offset: int = 0) -> dict:
-    return history_service.list_history(kind, limit, offset)
+    result = history_service.list_history(kind, limit, offset)
+    # Pagination needs a total to render "page N of M" without guessing.
+    result["counts"] = history_service.history_summary()
+    result["pagination"] = {"limit": max(1, min(200, limit)), "offset": max(0, offset)}
+    return result
 
 
 @router.get("/history/writing/{session_id}")

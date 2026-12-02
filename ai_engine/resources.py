@@ -7,14 +7,14 @@ access, which keeps the engine deterministic and privacy-preserving.
 from __future__ import annotations
 
 import json
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 _DATA_DIR = Path(__file__).resolve().parent / "resources"
 
 
-@lru_cache(maxsize=1)
+@cache
 def _load(name: str) -> Any:
     with (_DATA_DIR / name).open("r", encoding="utf-8") as handle:
         return json.load(handle)

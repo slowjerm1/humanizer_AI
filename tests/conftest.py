@@ -30,3 +30,23 @@ def engine():
 @pytest.fixture()
 def config():
     return WritingConfig()
+
+
+@pytest.fixture(scope="session")
+def client():
+    from fastapi.testclient import TestClient
+
+    from backend.app.main import app
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture(scope="session")
+def sample_ai_text() -> str:
+    """Repetitive, formulaic prose long enough to exercise the cache."""
+    return (
+        "Artificial intelligence has revolutionized the landscape of modern education. "
+        "It is important to note that students can now access personalized materials. "
+        "Moreover, educators leverage data-driven insights to improve outcomes. "
+    ) * 8

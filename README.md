@@ -34,6 +34,7 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | History & Settings | Local session history, custom styles, browser defaults |
 | Model Management | Engine status, lexicon provenance, optional local detector training, OCR status |
 | Writing Evaluation | Side-by-side mode comparison on readability, sentence variation, formulaic phrasing and preservation checks |
+| Local storage layer | SQLite indexes plus a content-addressed file cache, automatic expiry/LRU eviction and one-command maintenance |
 
 ## Quick start
 
@@ -152,6 +153,74 @@ The paper's paraphrase attack uses DIPPER/T5-11B. HumaniseAI does not call third
 
 See `docs/DATA.md` for dataset preparation and citation details.
 
+## Local storage and performance
+
+SQLite holds metadata, indexes and small records; large text payloads stay on the
+local filesystem. That split keeps the database small and fast while making
+repeated work cheap.
+
+What is stored where:
+
+- `storage/humaniseai.db` — SQLite in WAL mode with a bounded page cache,
+  memory temp store and `synchronous = NORMAL`; indexes cover history ordering,
+  document lookups and the cache index.
+- `storage/cache/<namespace>/<key>.json` — content-addressed JSON payloads for
+  `writing`, `detection` and `extraction`.
+- `storage/documents`, `storage/reports` — uploaded documents and generated reports.
+
+Cache keys are SHA-256 hashes of everything that affects the result, so a hit is
+always safe: text hash plus full writing configuration plus an engine
+fingerprint for writing, and text hash plus detector/model fingerprint for
+detection. Document extraction keys on the file bytes, format and OCR flag, so
+re-uploading the same PDF — including OCR — is free. Any engine or model reload
+clears the affected namespaces. Entries expire after `HUMANISEAI_CACHE_TTL_SECONDS`
+(default 7 days) and are evicted least-recently-used first. Small inputs are not
+cached (default threshold 200 characters / 64 KB), because caching costs more
+than the work.
+
+Measured on a 28,000-character document with `python scripts/bench_perf.py`
+(cold = first run, cached = median of five repeats):
+
+| Operation | Cold | Cached | Speedup |
+| --- | --- | --- | --- |
+| Detection (sentences + paragraphs) | ~64 ms | ~5.6 ms | ~11x |
+| Writing (standard mode + QA) | ~66 ms | ~0.7 ms | ~100x |
+
+Both paths return identical text, scores and change lists; only the persistence
+call remains. API responses expose `cached: true` when a hit occurred, so the
+behaviour is observable rather than hidden.
+
+Tuning knobs (all optional, all local):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HUMANISEAI_CACHE_ENABLED` | `1` | Turn the payload cache on or off |
+| `HUMANISEAI_CACHE_TTL_SECONDS` | `604800` | Entry lifetime; `0` disables expiry |
+| `HUMANISEAI_CACHE_MAX_MB` | `512` | Size budget before LRU eviction |
+| `HUMANISEAI_CACHE_MAX_ENTRIES` | `2000` | Entry budget before LRU eviction |
+| `HUMANISEAI_CACHE_MIN_CHARS` | `200` | Do not cache text shorter than this |
+| `HUMANISEAI_CACHE_MIN_BYTES` | `65536` | Do not cache files smaller than this |
+| `HUMANISEAI_SQLITE_CACHE_MB` | `16` | SQLite page cache per connection |
+
+Maintenance:
+
+```bash
+# Inspect database and cache usage
+humaniseai storage
+humaniseai storage --json
+
+# Clear cached payloads (all, or one namespace: writing | detection | extraction)
+humaniseai storage --clear-cache --namespace detection
+
+# Refresh query-planner statistics, checkpoint the WAL, prune the cache
+humaniseai storage --optimize
+```
+
+The same operations are available over HTTP (`GET /api/v1/storage/status`,
+`POST /api/v1/storage/cache/clear`, `POST /api/v1/storage/optimize`) and under
+`cache` / `database` in `GET /api/v1/models/status`. Response compression (gzip
+above 1 KB) is enabled for the larger JSON reports.
+
 ## Project structure
 
 ```text
@@ -160,10 +229,11 @@ detection_engine/      Features, heuristic scoring, optional classifier, reports
 document_processing/   TXT/DOCX/PDF extraction, export, segmentation
 backend/app/           FastAPI application
   api/v1/              Writing, detection, comparison, documents, history, models
-  services/            Writing, detection, comparison, quality, documents, history
-  database/            SQLite schema and persistence
+  services/            Writing, detection, comparison, quality, documents, history, cache
+  database/            SQLite schema, tuned connections and persistence
 frontend/              Local single-page web interface (no build step)
 training/              Lexicon, dataset and detector training scripts
+scripts/               Performance benchmark (cold vs cached operations)
 tests/                 Unit, integration and API tests
 docs/                  Architecture and data documentation
 ```
@@ -175,7 +245,13 @@ pytest
 ruff check ai_engine detection_engine document_processing backend tests training
 ```
 
-The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, and the full HTTP API.
+The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, and the full HTTP API.
+
+A reproducible before/after benchmark for the caching layer:
+
+```bash
+python scripts/bench_perf.py --chars 28000 --repeats 5
+```
 
 ## Ethical use
 

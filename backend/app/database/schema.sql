@@ -99,3 +99,18 @@ CREATE INDEX IF NOT EXISTS idx_sentence_detection ON sentence_analysis(detection
 CREATE INDEX IF NOT EXISTS idx_comparison_created ON comparison_results(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_quality_session ON quality_reports(session_id);
 CREATE INDEX IF NOT EXISTS idx_logs_created ON system_logs(created_at DESC);
+CREATE TABLE IF NOT EXISTS cache_entries (
+    namespace TEXT NOT NULL,
+    cache_key TEXT NOT NULL,
+    path TEXT NOT NULL,
+    size INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    last_accessed_at INTEGER NOT NULL,
+    hit_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (namespace, cache_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents_created ON documents(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_writing_sessions_document ON writing_sessions(document_id);
+CREATE INDEX IF NOT EXISTS idx_cache_accessed ON cache_entries(last_accessed_at);
+CREATE INDEX IF NOT EXISTS idx_cache_namespace ON cache_entries(namespace);

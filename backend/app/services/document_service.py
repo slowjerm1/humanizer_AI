@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 from ai_engine.config import WritingConfig
 from backend.app.core.config import settings
 from backend.app.database import db
+from backend.app.services import cache_service
 from backend.app.services.model_service import get_engine
 from document_processing.exporters import export_document
-from document_processing.extractors import extract_document
+from document_processing.extractors import ExtractedDocument, extract_document
 from document_processing.segmentation import segment_document
 
 
@@ -18,10 +20,37 @@ def _text_path(document_id: str) -> Path:
     return settings.storage_dir / "documents" / f"{document_id}.txt"
 
 
+def _extract(data: bytes, filename: str, ocr: bool = False) -> ExtractedDocument:
+    """Extract text, caching expensive PDF/DOCX/OCR work by content hash."""
+    suffix = Path(filename).suffix.lower()
+    use_cache = len(data) >= settings.cache_min_bytes or (ocr and suffix == ".pdf")
+    if not use_cache:
+        return extract_document(data, filename, ocr=ocr)
+    digest = hashlib.sha256(data).hexdigest()
+    key = cache_service.make_key(
+        {"sha256": digest, "suffix": suffix, "ocr": ocr, "extractor": 1}
+    )
+    cached = cache_service.get("extraction", key)
+    if isinstance(cached, dict) and {"text", "format", "metadata"} <= set(cached):
+        return ExtractedDocument(
+            text=cached["text"],
+            filename=filename,
+            format=cached["format"],
+            metadata=cached["metadata"],
+        )
+    extracted = extract_document(data, filename, ocr=ocr)
+    cache_service.set(
+        "extraction",
+        key,
+        {"text": extracted.text, "format": extracted.format, "metadata": extracted.metadata},
+    )
+    return extracted
+
+
 def upload(data: bytes, filename: str, mime: str | None = None, ocr: bool = False) -> dict:
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise ValueError(f"File exceeds the {settings.max_upload_mb} MB upload limit")
-    extracted = extract_document(data, filename, ocr=ocr)
+    extracted = _extract(data, filename, ocr=ocr)
     document_id = db.new_id("doc_")
     path = _text_path(document_id)
     path.parent.mkdir(parents=True, exist_ok=True)

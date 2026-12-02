@@ -38,3 +38,13 @@ def test_cli_write_with_config(tmp_path, capsys):
     config.write_text(json.dumps({"mode": "simple", "language": "american_english"}))
     assert main(["write", str(source), "--config", str(config)]) == 0
     assert "use" in capsys.readouterr().out.lower()
+
+
+def test_cli_storage_reports_and_clears_cache(capsys):
+    assert main(["storage", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert {"database", "cache"} <= set(payload)
+    assert payload["database"]["journal_mode"]
+
+    assert main(["storage", "--clear-cache", "--namespace", "writing"]) == 0
+    assert "Cleared" in capsys.readouterr().out

@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from ai_engine.robustness import RAID_RATES, apply_attack, robustness_report
 from backend.app.schemas.models import RobustnessRequest, TrainDetectorRequest
-from backend.app.services import model_service
+from backend.app.services import cache_service, model_service
 from detection_engine.classifier import train_from_csv
 
 router = APIRouter(tags=["models"])
@@ -22,6 +22,8 @@ async def status() -> dict:
 @router.post("/models/reload")
 async def reload_models() -> dict:
     model_service.reload_models()
+    cache_service.clear("writing")
+    cache_service.clear("detection")
     return {"reloaded": True, "status": model_service.model_status()}
 
 
@@ -38,6 +40,7 @@ async def train_detector(request: TrainDetectorRequest) -> dict:
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     model_service.reload_models()
+    cache_service.clear("detection")
     return {"trained": True, "metadata": metadata}
 
 

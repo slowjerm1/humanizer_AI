@@ -107,7 +107,7 @@ async function transform() {
     const status = result.quality.summary.status;
     $("#quality-status").className = `badge ${status === "pass" ? "pass" : status === "fail" ? "fail" : "review"}`;
     $("#quality-status").textContent = status.toUpperCase();
-    $("#quality-summary").textContent = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms`;
+    $("#quality-summary").textContent = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms${result.cached ? " · cached" : ""}`;
     renderQuality($("#quality-checks"), result.quality);
     $("#changes-table").innerHTML = renderChanges(result.changes);
   } catch (error) { toast(error.message); }

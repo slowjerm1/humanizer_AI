@@ -197,3 +197,13 @@ def test_custom_styles(client):
     styles = client.get("/api/v1/styles").json()["styles"]
     assert any(style["name"] == "Test style" for style in styles)
     assert client.delete(f"/api/v1/styles/{created.json()['id']}").status_code == 200
+
+def test_history_exposes_counts_and_pagination(client):
+    response = client.get("/api/v1/history", params={"kind": "all", "limit": 5, "offset": 0})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pagination"] == {"limit": 5, "offset": 0}
+    assert {"writing", "detection", "comparison", "documents"} <= set(body["counts"])
+    files = client.get("/api/v1/history", params={"kind": "files"})
+    assert files.status_code == 200
+    assert "documents" in files.json()
