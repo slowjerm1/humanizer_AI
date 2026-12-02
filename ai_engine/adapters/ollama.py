@@ -251,6 +251,34 @@ class OllamaAdapter(WritingAdapter):
             "privacy": "Prompts are sent only to the configured loopback Ollama service.",
         }
 
+    def run_task(self, prompt: str, max_tokens: int = 2048) -> str:
+        """Run a bounded, purpose-specific local writing task."""
+        if not prompt or not prompt.strip():
+            raise ValueError("A task prompt is required.")
+        if len(prompt) > 500_000:
+            raise ValueError("Task prompt exceeds the 500,000-character limit.")
+        model = self.model
+        available_models = _list_models(self.host)
+        if model not in available_models:
+            raise RuntimeError(
+                f"Requested Ollama model '{model}' is not installed. "
+                "Pull the model locally or select an installed model."
+            )
+        output = _chat(
+            self.host,
+            model,
+            messages=[{"role": "user", "content": prompt}],
+            options={
+                "temperature": self.temperature,
+                "num_predict": max(256, min(int(max_tokens), 4096)),
+            },
+        )
+        if not output:
+            raise RuntimeError("Ollama returned an empty response.")
+        if len(output) > MAX_MODEL_OUTPUT_CHARS:
+            raise RuntimeError("Ollama response exceeded the output size limit.")
+        return output.strip()
+
     def process(self, text: str, config: WritingConfig) -> WritingResult:
         if not text or not text.strip():
             return WritingResult(
