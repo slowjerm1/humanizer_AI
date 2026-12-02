@@ -90,6 +90,7 @@ POST /api/v1/detect
 The v1 API is documented at `/docs`. It includes:
 
 - Writing: `/write`, `/humanize`, `/paraphrase`, `/academic`, `/evaluate/writing`
+- Local writing tools: `/tools/grammar`, `/tools/summarize`, `/tools/translate`, `/tools/continue`
 - Detection: `/detect`, `/detect/document`, `/detect/report/{id}`, `/detect/report/{id}/html`, `/detect/report/{id}/pdf`
 - Comparison: `/compare`, `/quality/check`
 - Documents: upload, batch upload/extract/rewrite, list, retrieve, rewrite, export, delete
@@ -101,6 +102,7 @@ The v1 API is documented at `/docs`. It includes:
 ## Extensibility
 
 - **Local open-weight model**: the Ollama adapter implements `process(text, config)` and is registered in `model_service`. The deterministic engine remains the fallback.
+- **Local writing utilities**: grammar correction, summarisation, translation and continuation share the loopback-only Ollama adapter through `local_writing_tools`; these task endpoints return a clear service-unavailable error rather than silently pretending to use AI when Ollama is offline.
 - **New writing mode**: add a `ModeProfile` and enum value.
 - **New detector features**: extend `FeatureSet`; retrain the classifier.
 - **New document formats**: add an extractor/exporter and register the extension.
