@@ -29,5 +29,7 @@ jobs:
           cache: pip
       - name: Install project and test dependencies
         run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+      - name: Run lint on changed Python files
+        run: python -m ruff check ai_engine/adapters/ollama.py backend/app/services/model_service.py backend/app/services/writing_service.py tests/test_local_llm.py
       - name: Run test suite
         run: python -m pytest
