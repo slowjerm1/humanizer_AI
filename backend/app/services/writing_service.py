@@ -74,6 +74,38 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
         if use_llm and not used_llm:
             warnings.append("Local LLM was requested but unavailable; deterministic engine was used.")
         quality = quality_check(request.text, output_text)
+        # Reject local-model output when the deterministic QA layer detects a
+        # preservation failure. This is a conservative safety gate, not a
+        # semantic-equivalence guarantee.
+        if use_llm and used_llm:
+            critical_checks = {
+                "citation_preservation",
+                "numerical_consistency",
+                "named_entity_consistency",
+                "terminology_consistency",
+                "structural_consistency",
+                "output_completeness",
+            }
+            failed_checks = [
+                item["check"]
+                for item in quality.get("checks", [])
+                if item.get("check") in critical_checks and item.get("status") != "pass"
+            ]
+            if failed_checks:
+                logger.warning(
+                    "Rejecting local model output after QA checks: %s",
+                    ", ".join(failed_checks),
+                )
+                result = get_engine().process(request.text, config)
+                output_text = result.text
+                changes = _changes(result)
+                warnings = list(result.warnings)
+                warnings.append(
+                    "Local model output was rejected by preservation checks "
+                    f"({', '.join(failed_checks)}); the built-in engine was used."
+                )
+                quality = quality_check(request.text, output_text)
+                used_llm = False
         cache_hit = False
         if use_cache:
             cache_service.set(
