@@ -104,3 +104,35 @@ Local inference still uses your computer's resources. Model downloads require an
 ## 7. Quality expectations
 
 A local LLM can improve contextual rewriting compared with fixed lexical substitutions, but output quality depends on model size, quantisation, prompt, hardware and source text. HumaniseAI does not claim to outperform QuillBot or any other commercial product without controlled comparative evaluation. AI-detection scores are not used as a target or proof of human authorship.
+
+
+## 8. Local writing tools
+
+The web interface includes a **Writing Tools** workspace with four tasks. All use the same loopback-only Ollama adapter and the configured local model.
+
+| Tool | Endpoint | Behaviour |
+|---|---|---|
+| Grammar correction | `POST /api/v1/tools/grammar` | Corrects grammar, spelling and punctuation while protecting selected citations, numbers, URLs, email addresses, inline code and technical terms. A missing or duplicated protected token rejects the output. |
+| Summarisation | `POST /api/v1/tools/summarize` | Supports `short`, `medium` and `detailed` output lengths. |
+| Translation | `POST /api/v1/tools/translate` | Translates into the requested language and asks the model to retain tone, paragraphs, figures and terminology. |
+| Continuation | `POST /api/v1/tools/continue` | Produces one short continuation using the draft and optional additional context. The prompt forbids invented evidence and requests explicit placeholders where support is missing. |
+
+Example requests:
+
+```json
+{ "text": "The results was significant.", "llm_model": "qwen2.5:7b" }
+```
+
+```json
+{ "text": "Long report text...", "length": "detailed", "llm_model": "qwen2.5:7b" }
+```
+
+```json
+{ "text": "Good morning.", "target_language": "French", "llm_model": "qwen2.5:7b" }
+```
+
+```json
+{ "text": "The study examined three outcomes.", "context": "The sample contained 40 participants.", "llm_model": "qwen2.5:7b" }
+```
+
+These utilities return HTTP 503 if the local model is unavailable. They do not call hosted services or fabricate a deterministic substitute. Summaries can omit details, translations can be imperfect, and continuation text can contain unsupported statements despite prompt safeguards. Human review remains necessary, especially for academic, technical, legal or high-stakes writing.
