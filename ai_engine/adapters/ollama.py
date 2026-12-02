@@ -34,7 +34,7 @@ _URL_RE = r"https?://[^\s<>]+"
 _EMAIL_RE = r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}"
 _CODE_RE = r"`[^`\n]+`"
 _CITATION_RE = r"\[[^\]\n]{1,100}\]|\([A-Z][A-Za-z-]+(?:\s+et\s+al\.)?,?\s*\d{4}[a-z]?\)"
-_NUMBER_RE = r"(?<!\w)[+-]?\d+(?:[.,]\d+)*(?:\s?%|\s?(?:kg|g|mg|km|m|cm|mm|£|\$|€|years?|months?|days?))?(?!\w)"
+_NUMBER_RE = r"(?<!\w)(?:£|\$|€)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|[+-]?\d+(?:[.,]\d+)*)(?:\s?%|\s?(?:kg|g|mg|km|m|cm|mm|years?|months?|days?))?(?!\w)"
 _ACRONYM_RE = r"\b[A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)*\b"
 
 
