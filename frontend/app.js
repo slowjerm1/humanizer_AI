@@ -120,6 +120,35 @@ async function transform() {
   finally { $("#btn-transform").disabled = false; }
 }
 
+async function runLocalTool(task) {
+  const text = $("#tools-input").value.trim();
+  if (!text) return toast("Enter text first.");
+  const model = $("#local-llm-model")?.value.trim() || null;
+  const routes = {
+    grammar: ["/tools/grammar", { text, llm_model: model }],
+    summarize: ["/tools/summarize", { text, length: $("#tools-summary-length").value, llm_model: model }],
+    translate: ["/tools/translate", { text, target_language: $("#tools-target-language").value.trim(), llm_model: model }],
+    continue: ["/tools/continue", { text, context: $("#tools-context").value, llm_model: model }],
+  };
+  if (task === "translate" && !routes.translate[1].target_language) {
+    return toast("Enter the target language.");
+  }
+  const button = document.getElementById("btn-tool-" + task);
+  if (button) button.disabled = true;
+  $("#tools-status").textContent = "Running locally. This may take a few moments…";
+  try {
+    const [endpoint, body] = routes[task];
+    const result = await api(endpoint, { method: "POST", body });
+    $("#tools-output").value = result.text;
+    $("#tools-status").textContent = result.task.toUpperCase() + " · " + result.model + " · " + result.review_note;
+  } catch (error) {
+    $("#tools-status").textContent = error.message;
+    toast(error.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 async function detect() {
   const text = $("#detect-input").value;
   if (!text.trim()) return toast("Paste text to analyse.");
@@ -339,6 +368,16 @@ document.addEventListener("click", async (event) => {
 });
 
 $("#btn-transform").addEventListener("click", transform);
+$("#btn-tool-grammar").addEventListener("click", () => runLocalTool("grammar"));
+$("#btn-tool-summary").addEventListener("click", () => runLocalTool("summarize"));
+$("#btn-tool-translate").addEventListener("click", () => runLocalTool("translate"));
+$("#btn-tool-continue").addEventListener("click", () => runLocalTool("continue"));
+$("#btn-tools-copy").addEventListener("click", async () => {
+  const value = $("#tools-output").value;
+  if (!value) return toast("There is no result to copy.");
+  await navigator.clipboard.writeText(value);
+  toast("Copied to clipboard.");
+});
 $("#btn-detect").addEventListener("click", detect);
 $("#btn-compare").addEventListener("click", compare);
 $("#btn-paraphrase").addEventListener("click", () => simpleWrite("/paraphrase", "#paraphrase-input", "#paraphrase-output"));
