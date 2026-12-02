@@ -1,0 +1,82 @@
+"""Tests for the local-only writing utility service."""
+
+import re
+
+import pytest
+
+from backend.app.services import local_writing_tools
+
+
+def test_grammar_correction_protects_citations_and_numbers(monkeypatch):
+    captured = {}
+
+    def fake_run(prompt, model=None, max_tokens=2048):
+        captured["prompt"] = prompt
+        token = re.search(r"HUMANISEAIKEEP\d{5}TOKEN", prompt).group(0)
+        return f"The corrected result is {token}."
+
+    monkeypatch.setattr(local_writing_tools, "_run", fake_run)
+    result = local_writing_tools.grammar_correct(
+        "The result are 12.5% (Davis et al., 2024)."
+    )
+
+    assert "12.5%" not in captured["prompt"]
+    assert "(Davis et al., 2024)" not in captured["prompt"]
+    assert result["text"] == "The corrected result is 12.5%."
+    assert result["task"] == "grammar"
+
+
+def test_grammar_rejects_missing_protected_token(monkeypatch):
+    monkeypatch.setattr(local_writing_tools, "_run", lambda *args, **kwargs: "A rewrite.")
+    with pytest.raises(ValueError, match="altered or omitted"):
+        local_writing_tools.grammar_correct("A total of 42 cases.")
+
+
+def test_summary_uses_requested_length(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        local_writing_tools,
+        "_run",
+        lambda prompt, model=None, max_tokens=2048: captured.update(
+            prompt=prompt, max_tokens=max_tokens
+        ) or "A concise summary.",
+    )
+    result = local_writing_tools.summarize("Long source text.", "short", "test-model")
+
+    assert "1-3 sentences" in captured["prompt"]
+    assert captured["max_tokens"] == 1200
+    assert result["text"] == "A concise summary."
+    assert result["model"] == "test-model"
+
+
+def test_translation_prompt_names_target_language(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        local_writing_tools,
+        "_run",
+        lambda prompt, model=None, max_tokens=2048: captured.update(prompt=prompt) or "Bonjour.",
+    )
+    result = local_writing_tools.translate("Hello.", "French")
+
+    assert "into French" in captured["prompt"]
+    assert result["target_language"] == "French"
+    assert result["text"] == "Bonjour."
+
+
+def test_translation_rejects_invalid_target_language():
+    with pytest.raises(ValueError, match="target language"):
+        local_writing_tools.translate("Hello.", " ")
+
+
+def test_continuation_includes_context_and_requests_no_fabrication(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        local_writing_tools,
+        "_run",
+        lambda prompt, model=None, max_tokens=2048: captured.update(prompt=prompt) or "Next sentence.",
+    )
+    result = local_writing_tools.continue_text("The study found a difference.", "Sample size was 40.")
+
+    assert "Sample size was 40." in captured["prompt"]
+    assert "Do not invent sources" in captured["prompt"]
+    assert result["text"] == "Next sentence."
