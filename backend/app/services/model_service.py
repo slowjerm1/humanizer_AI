@@ -7,6 +7,7 @@ adapter or detector can be managed without changing the API.
 
 from __future__ import annotations
 
+from ai_engine.adapters.ollama import OllamaAdapter, ollama_available
 from ai_engine.engine import WritingEngine, build_engine
 from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
@@ -18,6 +19,7 @@ from document_processing.ocr import ocr_status
 
 _engine: WritingEngine | None = None
 _detector: DetectionService | None = None
+_ollama: OllamaAdapter | None = None
 
 
 def get_engine() -> WritingEngine:
@@ -25,6 +27,25 @@ def get_engine() -> WritingEngine:
     if _engine is None:
         _engine = build_engine(load_lexicon())
     return _engine
+
+
+def get_ollama_adapter() -> OllamaAdapter:
+    global _ollama
+    if _ollama is None:
+        _ollama = OllamaAdapter(
+            host=settings.ollama_host,
+            model=settings.ollama_model,
+        )
+    return _ollama
+
+
+def get_writer(use_local_llm: bool = False):
+    """Return the appropriate writer (LLM adapter or deterministic engine)."""
+    if use_local_llm:
+        adapter = get_ollama_adapter()
+        if adapter.available():
+            return adapter
+    return get_engine()
 
 
 def get_detector() -> DetectionService:
@@ -35,9 +56,10 @@ def get_detector() -> DetectionService:
 
 
 def reload_models() -> None:
-    global _engine, _detector
+    global _engine, _detector, _ollama
     _engine = None
     _detector = None
+    _ollama = None
 
 
 def engine_fingerprint() -> str:
@@ -72,6 +94,7 @@ def model_status() -> dict:
     detector = get_detector()
     trained_metadata = detector.trained.metadata if detector.trained else None
     detection_dir = settings.model_dir / "detection_models"
+    ollama = get_ollama_adapter()
     return {
         "writing_engine": {
             "name": "HumaniseAI Deterministic Writer",
@@ -84,6 +107,7 @@ def model_status() -> dict:
             "asset_lexicon_path": str(lexicon_path()),
             "asset_lexicon_present": lexicon_path().exists(),
         },
+        "local_llm": ollama.status(),
         "detection_engine": {
             "name": "HAI-DX",
             "version": detector.model_version,
@@ -105,8 +129,8 @@ def model_status() -> dict:
             "base_models_directory": str(settings.model_dir / "base_models"),
             "writing_adapters_directory": str(settings.model_dir / "writing_adapters"),
             "note": (
-                "An open-weight local model may be added later. The current release "
-                "does not require or call one."
+                "Optional local Ollama models can be used when use_local_llm=true. "
+                "The deterministic engine remains the default and always works offline."
             ),
         },
     }
