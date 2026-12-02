@@ -63,6 +63,7 @@ class Register(str, Enum):
 
     NEUTRAL = "neutral"
     FORMAL = "formal"
+    ACADEMIC = "academic"
     CASUAL = "casual"
     SIMPLE = "simple"
 
@@ -107,9 +108,9 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
     ),
     WritingMode.ACADEMIC: ModeProfile(
         description="Scholarly register with terminology, citations and hedging preserved.",
-        register=Register.FORMAL,
+        register=Register.ACADEMIC,
         sentence_policy="preserve",
-        ai_ism_rate=0.55,
+        ai_ism_rate=0.95,
         lexical_rate=0.08,
         contraction_rate=0.0,
         sentence_split_rate=0.12,
@@ -120,7 +121,7 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
         description="Professional, impersonal and precise language.",
         register=Register.FORMAL,
         sentence_policy="preserve",
-        ai_ism_rate=0.5,
+        ai_ism_rate=0.9,
         lexical_rate=0.06,
         contraction_rate=0.0,
         sentence_split_rate=0.10,
@@ -260,6 +261,7 @@ class WritingConfig:
     preserve_citations: bool = True
     preserve_structure: bool = True
     preserve_technical_terms: bool = True
+    repair_grammar: bool = True
     seed: int = 42
     lexicon_path: str | None = None
     use_asset_lexicon: bool = True
@@ -302,6 +304,15 @@ class WritingConfig:
         if self.tone != Tone.FREE:
             return MODE_PROFILES[TONE_TO_MODE[self.tone]]
         return MODE_PROFILES[self.mode]
+
+    def replace(self, **changes: Any) -> WritingConfig:
+        """Copy with overrides, so modes stay immutable in practice."""
+        payload = asdict(self)
+        for key in ("mode", "rewrite_level", "writing_level", "tone", "language"):
+            value = payload[key]
+            payload[key] = value.value if hasattr(value, "value") else value
+        payload.update(changes)
+        return WritingConfig.from_dict(payload)
 
     def effective_rates(self) -> dict[str, float]:
         """Resolve mode, tone, writing level and intensity into final rates."""

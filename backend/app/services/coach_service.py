@@ -19,12 +19,52 @@ from __future__ import annotations
 import difflib
 
 from ai_engine.config import RewriteLevel, WritingConfig
+from ai_engine.grammar import grammar_report
 from ai_engine.readiness import readiness_audit
 from backend.app.schemas.models import CoachRequest
 from backend.app.services import writing_service
 from backend.app.services.model_service import get_detector
 
 MAX_ATTEMPTS = 4
+
+# QuillBot-style tone presets: one click, a named target voice.
+TONE_PRESETS = {
+    "academic": {
+        "mode": "academic",
+        "label": "Academic",
+        "summary": "Scholarly register; terminology, citations and hedges kept.",
+    },
+    "formal": {
+        "mode": "formal",
+        "label": "Formal",
+        "summary": "Impersonal, precise professional prose.",
+    },
+    "simple": {
+        "mode": "simple",
+        "label": "Simple",
+        "summary": "Shorter sentences and everyday vocabulary.",
+    },
+    "casual": {
+        "mode": "informal",
+        "label": "Casual",
+        "summary": "Conversational voice with natural contractions.",
+    },
+    "natural": {
+        "mode": "human_written",
+        "label": "Natural",
+        "summary": "Removes formulaic phrasing and varies rhythm.",
+    },
+    "concise": {
+        "mode": "shorten",
+        "label": "Concise",
+        "summary": "Cuts filler and padding without losing claims.",
+    },
+    "expanded": {
+        "mode": "expand",
+        "label": "Expanded",
+        "summary": "Adds connectives and clarifying context.",
+    },
+}
 
 # Which mode to try when a particular problem survives the first pass.
 FOLLOW_UP = {
@@ -49,7 +89,7 @@ def _similarity(source: str, candidate: str) -> float:
     return round(difflib.SequenceMatcher(None, source, candidate).ratio() * 100, 1)
 
 
-def coach(request: CoachRequest) -> dict:
+def coach(request: CoachRequest, pinned_mode: bool = False) -> dict:
     detector = get_detector()
     source = request.text
     limit = max(1, min(MAX_ATTEMPTS, request.max_attempts))
@@ -88,6 +128,10 @@ def coach(request: CoachRequest) -> dict:
             break
         # Pick a follow-up mode for the most severe remaining problem.
         next_mode = None
+        if pinned_mode and mode == request.mode.value:
+            # Same voice again: a preset must keep its promise.
+            stop_reason = "clean_enough" if not remaining else "no_further_action"
+            break
         for key in remaining:
             suggestion = FOLLOW_UP.get(key)
             if suggestion and suggestion != mode:
@@ -101,6 +145,8 @@ def coach(request: CoachRequest) -> dict:
         pass
 
     final_audit = readiness_audit(current)
+    grammar_before = grammar_report(source)
+    grammar_after = grammar_report(current)
     return {
         "source": {
             "detector_score": round(float(detector.score(source)), 2),
@@ -114,6 +160,11 @@ def coach(request: CoachRequest) -> dict:
         },
         "attempts": attempts,
         "stop_reason": stop_reason,
+        "grammar": {
+            "before": grammar_before["issue_count"],
+            "after": grammar_after["issue_count"],
+            "remaining": grammar_after["issues"][:10],
+        },
         "caveats": [
             "Detector-style scores are local heuristic estimates; other tools will disagree.",
             "The goal is natural, accurate prose, not a particular score from a particular product.",
@@ -126,3 +177,34 @@ def coach(request: CoachRequest) -> dict:
 
 def follow_up_mode(mode: str, level: RewriteLevel = RewriteLevel.BALANCED) -> WritingConfig:
     return WritingConfig(mode=mode, rewrite_level=level)
+
+
+def tone_presets() -> list[dict]:
+    """Every named preset, with the mode it maps to."""
+    return [
+        {"key": key, **value}
+        for key, value in TONE_PRESETS.items()
+    ]
+
+
+def retone(text: str, preset: str, max_attempts: int = 2, rewrite_level: RewriteLevel = RewriteLevel.BALANCED) -> dict:
+    """Rewrite to a named voice, then verify grammar and the readiness audit.
+
+    The preset's own mode is pinned: when the loop wants a follow-up it re-runs
+    the *same* voice at higher intensity instead of drifting into another one.
+    Otherwise "Academic" could quietly become "Simple" halfway through.
+    """
+    if preset not in TONE_PRESETS:
+        raise KeyError(preset)
+    mode = TONE_PRESETS[preset]["mode"]
+    result = coach(
+        CoachRequest(
+            text=text,
+            mode=mode,
+            rewrite_level=rewrite_level,
+            max_attempts=max_attempts,
+        ),
+        pinned_mode=True,
+    )
+    result["preset"] = {"key": preset, **TONE_PRESETS[preset]}
+    return result

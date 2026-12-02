@@ -243,3 +243,14 @@ ins { background: #dcfce7; color: #166534; text-decoration: none; padding: 1px 2
 @media (max-width: 1180px) {
   .editor-shell { grid-template-columns: 1fr; }
 }
+
+.doc-surface .syn { border-bottom: 1px dotted #94a3b8; cursor: pointer; }
+.doc-surface .syn:hover { background: #e0ecff; }
+.synonym-popover { position: absolute; z-index: 6; background: #fff; border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 14px 34px #0f172a26; padding: 6px; min-width: 180px; max-width: 240px; }
+.synonym-popover[hidden] { display: none; }
+.syn-head { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 4px 8px 6px; }
+.synonym-popover button { display: block; width: 100%; text-align: left; background: transparent; border: 0;
+  padding: 6px 8px; border-radius: 7px; font-size: 13px; }
+.synonym-popover button:hover { background: #eef4ff; }
+.tone-select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: 12px; background: #fff; }

@@ -90,6 +90,41 @@ def _comma_conjunction_index(sentence: str) -> int | None:
     return match.start() if match else None
 
 
+_SUBJECT_TAIL = {
+    "of", "for", "in", "to", "at", "by", "with", "about", "from", "on", "as",
+    "into", "over", "under", "between", "among", "through", "during", "the",
+    "a", "an", "this", "that", "these", "those", "its", "their", "our", "your",
+    "his", "her", "my", "which", "who",
+}
+_FINITE_VERBS = {
+    "is", "are", "was", "were", "has", "have", "had", "can", "could", "will",
+    "would", "shall", "should", "may", "might", "must", "does", "do", "did",
+}
+
+
+def _subject_predicate_split(sentence: str, index: int) -> bool:
+    """True when splitting here would cut a subject from its verb.
+
+    "The implementation of renewable energy policies can reduce emissions" has
+    no finite verb before "can", so a split before "can" strands the subject.
+    """
+    left_tokens = [token.lower() for token in sentence[:index].replace(",", " ").split()]
+    if len(left_tokens) < 3:
+        return False
+    if any(token in _FINITE_VERBS for token in left_tokens):
+        return False
+    right_tokens = sentence[index:].lstrip(", ").split()
+    if not right_tokens:
+        return True
+    first = right_tokens[0].lower().strip(",;:")
+    # Prepositional continuation or a bare noun: still the same subject.
+    if left_tokens[-1] in _SUBJECT_TAIL:
+        return True
+    return first not in _FINITE_VERBS and first not in {
+        "that", "it", "they", "we", "you", "he", "she", "there",
+    }
+
+
 def _has_independent_clause(sentence: str, index: int) -> bool:
     """Decide whether the text after a ", and" split point can stand alone.
 

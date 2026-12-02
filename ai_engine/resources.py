@@ -36,6 +36,18 @@ def ai_isms_casual() -> dict[str, str]:
     return dict(_load("ai_isms_casual.json"))
 
 
+def phrase_bank(register: str) -> dict[str, str]:
+    """Curated same-word-class replacements per register.
+
+    The bank is applied with ``replace_all`` so that two occurrences of the same
+    phrase are both rewritten. Leaving the second copy produced pages where the
+    first "utilize" became "use" and the next one stayed, which reads worse than
+    doing nothing.
+    """
+    data = _load("phrase_bank.json")
+    return dict(data.get(register, {}))
+
+
 def lexicon_blocklist() -> dict[str, list[str]]:
     """Substitutions that are never applied, even if a dataset contains them."""
     data = _load("lexicon_blocklist.json")

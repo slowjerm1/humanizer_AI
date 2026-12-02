@@ -215,6 +215,8 @@ def build_asset_lexicon(
 
 def _filter_substitutions(
     substitutions: dict[str, dict[str, int]],
+    min_count: int | None = None,
+    curated: bool = False,
 ) -> dict[str, dict[str, int]]:
     """Drop dataset pairs that would change meaning or flatten register.
 
@@ -223,11 +225,18 @@ def _filter_substitutions(
     to every lexicon, so loading more data can never silently degrade quality.
     """
     from ai_engine import resources
+    from ai_engine.wordclass import class_of, compatible
+    from ai_engine.words import CLOSED_CLASS_WORDS
 
     blocklist = resources.lexicon_blocklist()
     blocked_sources = blocklist["sources"]
     blocked_targets = blocklist["targets"]
-    min_count = int(blocklist.get("_min_count", 3))
+    if min_count is None:
+        min_count = int(blocklist.get("_min_count", 3))
+    if curated:
+        # Hand-checked pairs ship with their own confidence; the dataset's
+        # three-annotator floor exists to reject noisy learned alignments.
+        min_count = 1
     filtered: dict[str, dict[str, int]] = {}
     for source, targets in substitutions.items():
         if source.lower() in blocked_sources:
@@ -235,7 +244,23 @@ def _filter_substitutions(
         kept = {
             target: count
             for target, count in targets.items()
-            if target.lower() not in blocked_targets and count >= min_count
+            if target.lower() not in blocked_targets
+            and count >= min_count
+            # Wrong-synonym filter at load time: a verb is never replaced by an
+            # adjective, a noun by a verb, or a plural by a different word
+            # class. This is the same rule the rewriter enforces, applied where
+            # a bad pair can still be dropped for everyone.
+            and compatible(source, target)
+            and source.lower() not in CLOSED_CLASS_WORDS
+            # Plurals must stay plural ("industries" -> "businesses", never
+            # "industry" -> "businesses" or "industries" -> "group"). Restricted
+            # to nouns: "numerous" also ends in -s.
+            and not (
+                class_of(source) == "noun"
+                and source.endswith("s")
+                and not target.endswith("s")
+                and count < 8
+            )
         }
         if kept:
             filtered[source] = kept
@@ -257,8 +282,10 @@ def load_lexicon(path: str | Path | None = None, use_asset: bool = True) -> Lexi
             # Curated pairs always win and always apply, even when a learned
             # dataset is present. Datasets add coverage; they never replace the
             # hand-checked map.
-            curated = _filter_substitutions(resources.builtin_lexicon())
-            merged = {**substitutions, **curated}
+            curated_pairs = _filter_substitutions(
+                resources.builtin_lexicon(), curated=True
+            )
+            merged = {**substitutions, **curated_pairs}
             substitutions = merged
         if substitutions:
             meta = payload.get("meta", {})

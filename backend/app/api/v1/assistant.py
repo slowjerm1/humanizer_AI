@@ -10,8 +10,16 @@ from backend.app.schemas.models import (
     ContinueRequest,
     PlagiarismRequest,
     QuotesRequest,
+    RetoneRequest,
+    SynonymRequest,
 )
-from backend.app.services import coach_service, continuation_service, plagiarism_service
+from backend.app.services import (
+    coach_service,
+    continuation_service,
+    grammar_service,
+    plagiarism_service,
+    synonym_service,
+)
 
 router = APIRouter(tags=["assistant"])
 
@@ -45,6 +53,46 @@ async def plagiarism(payload: PlagiarismRequest) -> dict:
             ),
         )
     return plagiarism_service.compare_with_sources(payload.text, sources)
+
+
+@router.get("/tones")
+async def tones() -> dict:
+    """Named tone presets, with the mode each one selects."""
+    return {"presets": coach_service.tone_presets()}
+
+
+@router.post("/retone")
+async def retone(payload: RetoneRequest) -> dict:
+    """One-click rewrite to a named voice, with before/after evidence."""
+    try:
+        return coach_service.retone(
+            payload.text,
+            payload.preset.value,
+            max_attempts=payload.max_attempts,
+            rewrite_level=payload.rewrite_level,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=f"Unknown tone preset: {exc}") from exc
+
+
+@router.post("/grammar/check")
+async def grammar_check(payload: QuotesRequest) -> dict:
+    """List grammar defects with a suggested repair each."""
+    return grammar_service.check(payload.text)
+
+
+@router.post("/grammar/fix")
+async def grammar_fix(payload: QuotesRequest) -> dict:
+    """Apply the unambiguous repairs and report before/after counts."""
+    return grammar_service.fix(payload.text)
+
+
+@router.post("/synonyms")
+async def synonyms(payload: SynonymRequest) -> dict:
+    """Same-class alternatives for a word, or every replaceable word."""
+    if payload.word:
+        return synonym_service.alternatives(payload.word, payload.text, payload.limit)
+    return synonym_service.annotate(payload.text, payload.limit)
 
 
 @router.post("/continue")

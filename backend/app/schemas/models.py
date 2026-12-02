@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -121,6 +122,33 @@ class PlagiarismRequest(BaseModel):
 class ContinueRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=400_000)
     context: str = Field(default="", max_length=400_000)
+
+
+class TonePreset(str, Enum):
+    ACADEMIC = "academic"
+    FORMAL = "formal"
+    SIMPLE = "simple"
+    CASUAL = "casual"
+    NATURAL = "natural"
+    CONCISE = "concise"
+    EXPANDED = "expanded"
+
+
+class RetoneRequest(BaseModel):
+    """Rewrite a passage into a named voice."""
+
+    text: str = Field(..., min_length=1, max_length=200_000)
+    preset: TonePreset = TonePreset.NATURAL
+    rewrite_level: RewriteLevel = RewriteLevel.BALANCED
+    max_attempts: int = Field(default=2, ge=1, le=4)
+
+
+class SynonymRequest(BaseModel):
+    """Word or document to propose same-class alternatives for."""
+
+    text: str = Field(default="", max_length=400_000)
+    word: str = Field(default="", max_length=80)
+    limit: int = Field(default=6, ge=1, le=12)
 
 
 class QuotesRequest(BaseModel):

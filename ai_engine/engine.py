@@ -21,6 +21,7 @@ from ai_engine.transforms import (
     Change,
     ContextExpansion,
     Contraction,
+    GrammarRepair,
     LexicalSubstitution,
     MarkerCleanup,
     ParagraphInsertion,
@@ -130,12 +131,46 @@ class WritingEngine:
             "casual": resources.lexicon_casual(),
             "simple": resources.lexicon_simple(),
         }
+        # Curated phrase bank wins over the legacy ai_isms files: it carries the
+        # broader coverage and the same-word-class targets. Curated beats
+        # learned, again.
+        # The bank is the base and the register files win on conflict: each
+        # register keeps its own voice for discourse markers ("Also," for
+        # formal versus "Plus," for simple), which is what makes the modes
+        # audible as different writers rather than different probabilities.
+        # Discourse markers the writer chose deliberately. An identity entry
+        # (phrase -> itself) tells the phrase substitution to leave it alone,
+        # which is how "Furthermore," survives in academic prose while the same
+        # marker is rewritten in casual prose.
+        self.protected_markers: dict[str, set[str]] = {}
         self.registers = {
-            Register.NEUTRAL.value: self.ai_isms,
-            Register.FORMAL.value: resources.ai_isms_formal(),
-            Register.CASUAL.value: resources.ai_isms_casual(),
-            Register.SIMPLE.value: resources.ai_isms_simple(),
+            Register.NEUTRAL.value: {
+                **resources.phrase_bank("neutral"),
+                **self.ai_isms,
+            },
+            Register.FORMAL.value: {
+                **resources.phrase_bank("formal"),
+                **resources.ai_isms_formal(),
+            },
+            # Academic shares the formal register but gets its own bank, so a
+            # paper and a board memo do not come out word-for-word identical.
+            Register.ACADEMIC.value: {
+                **resources.phrase_bank("academic"),
+                **resources.ai_isms_formal(),
+            },
+            Register.CASUAL.value: {
+                **resources.phrase_bank("casual"),
+                **resources.ai_isms_casual(),
+            },
+            Register.SIMPLE.value: {
+                **resources.phrase_bank("simple"),
+                **resources.ai_isms_simple(),
+            },
         }
+        for key, table in self.registers.items():
+            self.protected_markers[key] = {
+                phrase for phrase, target in table.items() if phrase == target.lower()
+            }
         self.contractions = resources.contractions()
         self.us_to_gb = resources.us_to_gb_spelling()
         self.gb_to_us = {value.lower(): key for key, value in self.us_to_gb.items()}
@@ -188,10 +223,29 @@ class WritingEngine:
         policy = config.policy()
         register_map = self.registers[policy["register"]]
         transforms: list[Transform] = []
-        if rates["ai_ism"] > 0:
-            transforms.append(PhraseSubstitution("ai_ism", register_map, rates["ai_ism"]))
+        if rates["ai_ism"] > 0 and policy["length_policy"] != "shorten":
+            transforms.append(
+                PhraseSubstitution(
+                    "ai_ism",
+                    {
+                        phrase: target
+                        for phrase, target in register_map.items()
+                        if phrase not in self.protected_markers.get(policy["register"], set())
+                    },
+                    rates["ai_ism"],
+                    replace_all=True,
+                )
+            )
         if policy["length_policy"] == "shorten":
             # Condense verbose constructions first, then drop filler words.
+            # The phrase bank runs first so a quantifier swap can be condensed
+            # afterwards ("a large number of" -> "many", never "a lot of
+            # amounts of").
+            transforms.append(
+                PhraseSubstitution(
+                    "ai_ism", register_map, rates["ai_ism"], replace_all=True
+                )
+            )
             transforms.append(PhraseSubstitution("condense", self.condensations, 1.0))
         if policy["length_policy"] == "shorten":
             # Wordiness that survives the condensation map ("widely used by many
@@ -204,8 +258,14 @@ class WritingEngine:
         # Register-specific vocabulary: formal modes upgrade everyday verbs,
         # simple/casual modes downgrade them. This is what makes the registers
         # readable as different voices rather than different probabilities.
-        if policy["register"] != "neutral" and rates["lexical"] > 0:
-            variant = self.lexicon_variants[policy["register"]]
+        variant_key = {
+            "academic": "formal",
+            "formal": "formal",
+            "casual": "casual",
+            "simple": "simple",
+        }.get(policy["register"])
+        if variant_key and rates["lexical"] > 0:
+            variant = self.lexicon_variants[variant_key]
             transforms.append(
                 PhraseSubstitution("register_lexicon", variant, min(0.8, rates["lexical"] + 0.25),
                                    unique_targets=False)
@@ -246,6 +306,10 @@ class WritingEngine:
         # article a word needs ("a issue" -> "an issue").
         transforms.append(MarkerCleanup())
         transforms.append(ArticleAgreement())
+        # Fix defects the rewrite can expose ("the practise", "a issue",
+        # doubled words) before the text is returned.
+        if config.repair_grammar:
+            transforms.append(GrammarRepair())
         return transforms
 
     def _process_segment(self, text: str, config: WritingConfig, rates: dict[str, float]) -> WritingResult:

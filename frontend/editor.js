@@ -15,6 +15,7 @@ const ed = {
   sentences: [],        // [{ text, label, score }]
   phrases: [],          // [{ sentence, start, end }] relative to each sentence
   quotes: [],           // [[start, end], ...] relative to each sentence
+  synonyms: [],         // [{sentence, start, end, word, alternatives}]
   activeIndex: null,
   report: null,
   busy: false,
@@ -66,10 +67,13 @@ function edLog(message, detail) {
 /* ------------- rendering ------------- */
 
 function edSentenceHtml(sentence, index) {
-  const marks = [];
+  const marks = ed.synonyms
+    .filter((item) => item.sentence === index)
+    .map((item) => ({ start: item.start, end: item.end, cls: "syn" }));
   ed.phrases.filter((p) => p.sentence === index).forEach((p) => marks.push({ ...p, cls: "tell" }));
   ed.quotes.filter((q) => q.sentence === index).forEach((q) => marks.push({ ...q, cls: "quoted" }));
-  marks.sort((a, b) => a.start - b.start);
+  // A formulaic phrase wins over a single-word synonym marker on overlap.
+  marks.sort((a, b) => a.start - b.start || b.end - a.end);
 
   let html = "";
   let cursor = 0;
@@ -77,7 +81,13 @@ function edSentenceHtml(sentence, index) {
     const start = Math.max(mark.start, cursor);
     if (start >= mark.end || mark.end > sentence.length) return;
     html += edEscape(sentence.slice(cursor, start));
-    html += `<mark class="${mark.cls}">${edEscape(sentence.slice(start, mark.end))}</mark>`;
+    if (mark.cls === "syn") {
+      html += `<span class="syn" data-syn="${mark.start}" data-syn-end="${mark.end}">${edEscape(sentence.slice(start, mark.end))}</span>`;
+    } else if (mark.cls === "quoted") {
+      html += `<mark class="quoted">${edEscape(sentence.slice(start, mark.end))}</mark>`;
+    } else {
+      html += `<mark class="tell">${edEscape(sentence.slice(start, mark.end))}</mark>`;
+    }
     cursor = mark.end;
   });
   html += edEscape(sentence.slice(cursor));
@@ -158,9 +168,22 @@ async function edAnalyse(silent) {
     } catch (_) {
       ed.quotes = [];
     }
+    ed.synonyms = [];
+    try {
+      const syn = await edApi("/synonyms", { text: canonical, limit: 5 });
+      ed.synonyms = (syn.words || [])
+        .map((item) => {
+          const mapped = map(item.start, item.end);
+          return mapped ? { ...mapped, word: item.word, alternatives: item.alternatives } : null;
+        })
+        .filter(Boolean);
+    } catch (_) {
+      ed.synonyms = [];
+    }
     edRender();
     edRenderScore(report);
     edRenderFindings(report.readiness);
+    edRenderGrammar(report.readiness ? await edGrammar(true) : null);
     if (!silent) {
       edLog(
         `Analysed ${ed.sentences.length} sentences`,
@@ -420,6 +443,29 @@ function edInit() {
     if (!eq("#floating-toolbar").contains(event.target) && !surface.contains(event.target)) edHideToolbar();
   });
 
+  surface.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-syn]");
+    if (!target) { eq("#synonym-popover").hidden = true; return; }
+    const sentenceEl = target.closest(".sentence");
+    if (!sentenceEl) return;
+    const index = Number(sentenceEl.dataset.index);
+    const start = Number(target.dataset.syn);
+    const entry = ed.synonyms.find(
+      (item) => item.sentence === index && item.start === start
+    );
+    if (!entry) return;
+    edShowSynonyms(entry, target);
+  });
+
+  eq("#synonym-popover").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-syn-word]");
+    if (!button) return;
+    edApplySynonym(button.dataset.synSentence, button.dataset.synStart, button.dataset.synEnd, button.dataset.synWord);
+  });
+
+  eq("#btn-editor-grammar").addEventListener("click", () => edFixGrammar());
+  eq("#btn-editor-grammar-panel").addEventListener("click", () => edRenderGrammar(edGrammar(false)));
+  eq("#btn-editor-retone").addEventListener("click", () => edRetone());
   eq("#floating-toolbar").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
     if (button) edAction(button.dataset.action);
@@ -484,3 +530,151 @@ async function edGlobalFix(minSeverity) {
 
 document.addEventListener("DOMContentLoaded", edInit);
 if (document.readyState !== "loading") edInit();
+
+
+
+/* ------------- synonyms, grammar, tone ------------- */
+
+function edShowSynonyms(entry, anchor) {
+  const popover = eq("#synonym-popover");
+  const wrap = eq("#editor-surface").parentElement.getBoundingClientRect();
+  const rect = anchor.getBoundingClientRect();
+  popover.innerHTML = `
+    <div class="syn-head">${edEscape(entry.word)} <span class="muted">${edEscape(entry.word ? "" : "")}</span></div>
+    ${entry.alternatives.map((word) => `
+      <button data-syn-word="${edEscape(word)}" data-syn-sentence="${entry.sentence}"
+              data-syn-start="${entry.start}" data-syn-end="${entry.end}">${edEscape(word)}</button>`).join("")}
+  `;
+  popover.hidden = false;
+  popover.style.left = `${Math.min(Math.max(rect.left - wrap.left, 10), wrap.width - 220)}px`;
+  popover.style.top = `${rect.bottom - wrap.top + 6}px`;
+}
+
+async function edApplySynonym(sentenceIndex, start, end, word) {
+  const index = Number(sentenceIndex);
+  const sentence = ed.sentences[index];
+  if (!sentence) return;
+  const from = Number(start);
+  const to = Number(end);
+  const replacement = word;
+  // "An important issue" -> "An key issue" is wrong: fix the article too.
+  // Offsets are shifted by one character when "a" becomes "an" and vice versa,
+  // so both edits are applied in a single splice from the article onwards.
+  const before = sentence.text.slice(0, from);
+  const rest = sentence.text.slice(to);
+  const article = /(\b[Aa]n?)(\s+)$/.exec(before);
+  if (article) {
+    const wantsAn = /^[aeiou]/i.test(replacement) && !/^(uni|use|user|one|eu)/i.test(replacement);
+    const expected = wantsAn ? "an" : "a";
+    const actual = article[1].toLowerCase();
+    if (actual !== expected) {
+      const isCapital = article[1][0] === article[1][0].toUpperCase();
+      const fixed = isCapital ? expected[0].toUpperCase() + expected.slice(1) : expected;
+      const start = before.length - article[0].length;
+      sentence.text = sentence.text.slice(0, start) + fixed + " " + replacement + rest;
+      edRender();
+      eq("#synonym-popover").hidden = true;
+      await edAnalyse(true);
+      edLog(`Replaced a word in sentence ${index + 1}`, `now "${replacement}" with the article corrected`);
+      return;
+    }
+  }
+  sentence.text = sentence.text.slice(0, from) + replacement + sentence.text.slice(to);
+  edRender();
+  eq("#synonym-popover").hidden = true;
+  await edAnalyse(true);
+  edLog(`Replaced a word in sentence ${index + 1}`, `now "${replacement}" — picked by you, not by the engine`);
+}
+
+async function edGrammar(quiet) {
+  const text = edPlainText().trim();
+  if (!text) return null;
+  try {
+    const result = await edApi("/grammar/check", { text });
+    if (!quiet) eq("#editor-grammar").innerHTML = edGrammarHtml(result);
+    return result;
+  } catch (error) {
+    if (!quiet) edToast(error.message);
+    return null;
+  }
+}
+
+function edGrammarHtml(result) {
+  if (!result) return '<p class="muted">Nothing checked yet.</p>';
+  if (!result.issues.length) {
+    return `<p class="muted">No grammar defects found (${result.issue_count} issues).</p>`;
+  }
+  return `<div class="split-item"><div class="k">Defects</div><div class="v">${result.issue_count}</div></div>` +
+    result.issues.map((issue) => `
+      <div class="finding ${issue.severity === "error" ? "high" : "medium"}">
+        <div class="finding-head"><span>${edEscape(issue.rule.replace(/_/g, " "))}</span>
+          <span class="sev">${edEscape(issue.severity)}</span></div>
+        <div class="action">${edEscape(issue.message)}</div>
+      </div>`).join("");
+}
+
+function edRenderGrammar(result) {
+  if (result) eq("#editor-grammar").innerHTML = edGrammarHtml(result);
+}
+
+async function edFixGrammar() {
+  const text = edPlainText().trim();
+  if (!text) { edToast("Write something first."); return; }
+  const button = eq("#btn-editor-grammar");
+  button.disabled = true;
+  try {
+    const result = await edApi("/grammar/fix", { text });
+    ed.sentences = [{ text: result.text, label: "human", score: 0 }];
+    edRender();
+    await edAnalyse(true);
+    eq("#editor-grammar").innerHTML = edGrammarHtml(await edApi("/grammar/check", { text: result.text }));
+    edLog(
+      `Grammar repaired: ${result.before.issue_count} → ${result.after.issue_count} defects`,
+      result.applied.map((item) => `${item.original || "(inserted)"} → ${item.replacement || "(removed)"}`).join("; ")
+    );
+    if (!result.applied.length) edToast("No unambiguous repairs to apply.");
+  } catch (error) {
+    edToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function edLoadTones() {
+  const select = eq("#editor-tone");
+  if (!select || select.dataset.loaded) return;
+  try {
+    const data = await fetch(`${EditorAPI}/tones`).then((response) => response.json());
+    select.innerHTML = data.presets.map((preset) => `
+      <option value="${edEscape(preset.key)}" title="${edEscape(preset.summary)}">${edEscape(preset.label)}</option>`).join("");
+    select.dataset.loaded = "1";
+  } catch (_) { /* the server is not up yet */ }
+}
+
+async function edRetone() {
+  const text = edPlainText().trim();
+  if (!text) { edToast("Write something first."); return; }
+  const preset = eq("#editor-tone").value || "natural";
+  const button = eq("#btn-editor-retone");
+  button.disabled = true;
+  button.textContent = "Rewriting…";
+  try {
+    const result = await edApi("/retone", { text, preset, max_attempts: 2 });
+    ed.sentences = [{ text: result.final.text, label: "human", score: 0 }];
+    edRender();
+    await edAnalyse(true);
+    edLog(
+      `Rewrote to ${result.preset.label} (${result.stop_reason})`,
+      `local score ${result.source.detector_score.toFixed(0)}% → ${result.final.detector_score.toFixed(0)}% · ` +
+      `grammar ${result.grammar.before} → ${result.grammar.after}`
+    );
+  } catch (error) {
+    edToast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Rewrite to tone";
+  }
+}
+
+document.addEventListener("DOMContentLoaded", edLoadTones);
+if (document.readyState !== "loading") edLoadTones();

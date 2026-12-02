@@ -83,6 +83,9 @@
               <span id="editor-stats" class="muted"></span>
             </div>
             <div class="doc-actions">
+              <select id="editor-tone" class="tone-select" title="Rewrite the whole draft in a named voice"></select>
+              <button id="btn-editor-retone" class="btn small">Rewrite to tone</button>
+              <button id="btn-editor-grammar" class="btn small">Fix grammar</button>
               <button id="btn-editor-analyse" class="btn primary small">Analyse draft</button>
               <button id="btn-editor-improve-all" class="btn small">Improve whole text</button>
               <button id="btn-editor-clear" class="btn small">Clear marks</button>
@@ -93,6 +96,7 @@
             <div id="editor-surface" class="doc-surface" contenteditable="true"
                  spellcheck="true"
                  data-placeholder="Paste or write a draft here, then press Analyse draft. Select any sentence to bring up Improve, Rewrite, Continue writing, Cite and Plagiarise checks."></div>
+            <div id="synonym-popover" class="synonym-popover" hidden></div>
             <div id="floating-toolbar" class="floating-toolbar" hidden>
               <button data-action="improve">Improve</button>
               <button data-action="rewrite">Rewrite</button>
@@ -155,6 +159,14 @@
             <input id="editor-source-folder" type="text" placeholder="/path/to/reference-files">
             <div id="editor-plagiarism-result" class="muted"></div>
             <p class="hint">This compares against the sources you supply only. It never searches the web and is not a substitute for a licensed plagiarism database.</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Grammar</h2>
+              <button id="btn-editor-grammar-panel" class="btn small">Check</button>
+            </div>
+            <div id="editor-grammar" class="muted">Run a check to see defects and their repairs.</div>
           </div>
 
           <div class="panel">

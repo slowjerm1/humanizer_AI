@@ -7,6 +7,8 @@ adapter or detector can be managed without changing the API.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from ai_engine.engine import WritingEngine, build_engine
 from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
@@ -49,7 +51,23 @@ def engine_fingerprint() -> str:
         lexicon_stamp = f"{stat.st_mtime_ns}:{stat.st_size}"
     except OSError:
         lexicon_stamp = "bundled"
-    return f"writer-v1|{engine.lexicon.source}|{engine.lexicon.size}|{lexicon_stamp}"
+    # The fingerprint includes the resources' mtimes: editing a phrase bank
+    # must invalidate cached rewrites, or the API serves output from the old
+    # maps while the files on disk say otherwise.
+    resources = Path(__file__).resolve().parents[3] / "ai_engine" / "resources"
+    stamps = []
+    for name in ("phrase_bank.json", "ai_isms.json", "ai_isms_formal.json",
+                 "ai_isms_casual.json", "ai_isms_simple.json"):
+        path = resources / name
+        try:
+            stat = path.stat()
+            stamps.append(f"{name}:{stat.st_mtime_ns}")
+        except OSError:
+            stamps.append(f"{name}:missing")
+    return (
+        f"writer-v2|{engine.lexicon.source}|{engine.lexicon.size}|{lexicon_stamp}|"
+        + "|".join(stamps)
+    )
 
 
 def detector_fingerprint() -> str:

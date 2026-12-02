@@ -1,0 +1,722 @@
+{
+ "important": [
+  "key",
+  "major",
+  "central",
+  "critical"
+ ],
+ "significant": [
+  "notable",
+  "marked",
+  "measurable"
+ ],
+ "big": [
+  "large",
+  "major",
+  "sizeable",
+  "substantial"
+ ],
+ "small": [
+  "little",
+  "minor",
+  "limited",
+  "modest"
+ ],
+ "good": [
+  "strong",
+  "solid",
+  "effective",
+  "sound"
+ ],
+ "bad": [
+  "poor",
+  "weak",
+  "flawed",
+  "harmful"
+ ],
+ "difficult": [
+  "hard",
+  "tough",
+  "demanding",
+  "challenging"
+ ],
+ "easy": [
+  "simple",
+  "straightforward",
+  "effortless"
+ ],
+ "show": [
+  "demonstrate",
+  "reveal",
+  "indicate",
+  "display"
+ ],
+ "shows": [
+  "demonstrates",
+  "reveals",
+  "indicates",
+  "displays"
+ ],
+ "showed": [
+  "demonstrated",
+  "revealed",
+  "indicated",
+  "displayed"
+ ],
+ "use": [
+  "employ",
+  "apply",
+  "adopt",
+  "draw on"
+ ],
+ "uses": [
+  "employs",
+  "applies",
+  "adopts"
+ ],
+ "used": [
+  "employed",
+  "applied",
+  "adopted"
+ ],
+ "using": [
+  "employing",
+  "applying",
+  "adopting"
+ ],
+ "help": [
+  "support",
+  "assist",
+  "aid",
+  "enable"
+ ],
+ "helps": [
+  "supports",
+  "assists",
+  "aids"
+ ],
+ "make": [
+  "create",
+  "produce",
+  "build",
+  "form"
+ ],
+ "makes": [
+  "creates",
+  "produces",
+  "builds"
+ ],
+ "made": [
+  "created",
+  "produced",
+  "built"
+ ],
+ "get": [
+  "obtain",
+  "receive",
+  "gain",
+  "acquire"
+ ],
+ "got": [
+  "obtained",
+  "received",
+  "gained"
+ ],
+ "find": [
+  "identify",
+  "discover",
+  "locate",
+  "detect"
+ ],
+ "found": [
+  "identified",
+  "discovered",
+  "located"
+ ],
+ "think": [
+  "believe",
+  "consider",
+  "argue",
+  "maintain"
+ ],
+ "say": [
+  "state",
+  "note",
+  "explain",
+  "argue"
+ ],
+ "said": [
+  "stated",
+  "noted",
+  "explained",
+  "argued"
+ ],
+ "report": [
+  "describe",
+  "document",
+  "state",
+  "note"
+ ],
+ "increase": [
+  "rise",
+  "grow",
+  "expand",
+  "climb"
+ ],
+ "decrease": [
+  "fall",
+  "decline",
+  "drop",
+  "shrink"
+ ],
+ "improve": [
+  "strengthen",
+  "enhance",
+  "advance",
+  "refine"
+ ],
+ "change": [
+  "alter",
+  "shift",
+  "modify",
+  "adjust"
+ ],
+ "need": [
+  "require",
+  "call for",
+  "demand"
+ ],
+ "needs": [
+  "requires",
+  "calls for"
+ ],
+ "problem": [
+  "issue",
+  "difficulty",
+  "challenge",
+  "obstacle"
+ ],
+ "result": [
+  "outcome",
+  "finding",
+  "effect",
+  "consequence"
+ ],
+ "method": [
+  "approach",
+  "technique",
+  "process",
+  "procedure"
+ ],
+ "idea": [
+  "notion",
+  "concept",
+  "proposal",
+  "view"
+ ],
+ "people": [
+  "individuals",
+  "citizens",
+  "communities",
+  "residents"
+ ],
+ "research": [
+  "study",
+  "investigation",
+  "inquiry",
+  "analysis"
+ ],
+ "study": [
+  "research",
+  "analysis",
+  "investigation",
+  "review"
+ ],
+ "data": [
+  "figures",
+  "records",
+  "statistics",
+  "information"
+ ],
+ "quickly": [
+  "rapidly",
+  "swiftly",
+  "promptly"
+ ],
+ "very": [
+  "highly",
+  "particularly",
+  "notably"
+ ],
+ "often": [
+  "frequently",
+  "regularly",
+  "commonly"
+ ],
+ "because": [
+  "since",
+  "as",
+  "given that"
+ ],
+ "however": [
+  "yet",
+  "still",
+  "even so"
+ ],
+ "always": [
+  "consistently",
+  "invariably"
+ ],
+ "mainly": [
+  "primarily",
+  "largely",
+  "chiefly"
+ ],
+ "begin": [
+  "start",
+  "commence",
+  "open"
+ ],
+ "began": [
+  "started",
+  "commenced",
+  "opened"
+ ],
+ "end": [
+  "finish",
+  "conclude",
+  "close"
+ ],
+ "keep": [
+  "maintain",
+  "retain",
+  "preserve"
+ ],
+ "grow": [
+  "expand",
+  "increase",
+  "develop"
+ ],
+ "build": [
+  "construct",
+  "create",
+  "develop"
+ ],
+ "address": [
+  "tackle",
+  "handle",
+  "deal with"
+ ],
+ "reduce": [
+  "lower",
+  "cut",
+  "lessen",
+  "curb"
+ ],
+ "achieve": [
+  "reach",
+  "attain",
+  "accomplish",
+  "secure"
+ ],
+ "ensure": [
+  "make sure",
+  "guarantee",
+  "secure"
+ ],
+ "provide": [
+  "give",
+  "supply",
+  "offer",
+  "deliver"
+ ],
+ "provides": [
+  "gives",
+  "supplies",
+  "offers"
+ ],
+ "consider": [
+  "weigh",
+  "examine",
+  "assess",
+  "review"
+ ],
+ "require": [
+  "need",
+  "call for",
+  "demand"
+ ],
+ "requires": [
+  "needs",
+  "calls for",
+  "demands"
+ ],
+ "allow": [
+  "let",
+  "permit",
+  "enable"
+ ],
+ "create": [
+  "build",
+  "produce",
+  "generate",
+  "form"
+ ],
+ "develop": [
+  "build",
+  "advance",
+  "evolve",
+  "grow"
+ ],
+ "support": [
+  "back",
+  "reinforce",
+  "underpin",
+  "help"
+ ],
+ "benefit": [
+  "advantage",
+  "gain",
+  "value"
+ ],
+ "impact": [
+  "effect",
+  "influence",
+  "consequence"
+ ],
+ "factor": [
+  "element",
+  "driver",
+  "component",
+  "cause"
+ ],
+ "approach": [
+  "method",
+  "strategy",
+  "framework",
+  "angle"
+ ],
+ "argue": [
+  "maintain",
+  "contend",
+  "claim",
+  "assert"
+ ],
+ "suggest": [
+  "propose",
+  "imply",
+  "indicate",
+  "point to"
+ ],
+ "suggests": [
+  "proposes",
+  "implies",
+  "indicates"
+ ],
+ "highlight": [
+  "underline",
+  "stress",
+  "emphasise",
+  "point to"
+ ],
+ "examine": [
+  "study",
+  "inspect",
+  "analyse",
+  "review"
+ ],
+ "analyse": [
+  "examine",
+  "study",
+  "evaluate",
+  "assess"
+ ],
+ "analyze": [
+  "examine",
+  "study",
+  "evaluate",
+  "assess"
+ ],
+ "furthermore": [
+  "also",
+  "in addition",
+  "moreover"
+ ],
+ "moreover": [
+  "also",
+  "in addition",
+  "furthermore"
+ ],
+ "therefore": [
+  "so",
+  "thus",
+  "as a result"
+ ],
+ "consequently": [
+  "so",
+  "as a result",
+  "therefore"
+ ],
+ "approximately": [
+  "about",
+  "around",
+  "roughly"
+ ],
+ "numerous": [
+  "many",
+  "several",
+  "a number of"
+ ],
+ "various": [
+  "several",
+  "different",
+  "a range of"
+ ],
+ "utilize": [
+  "use",
+  "employ",
+  "apply"
+ ],
+ "utilise": [
+  "use",
+  "employ",
+  "apply"
+ ],
+ "utilizes": [
+  "uses",
+  "employs",
+  "applies"
+ ],
+ "facilitate": [
+  "help",
+  "support",
+  "enable",
+  "ease"
+ ],
+ "demonstrate": [
+  "show",
+  "reveal",
+  "establish",
+  "prove"
+ ],
+ "demonstrates": [
+  "shows",
+  "reveals",
+  "establishes"
+ ],
+ "implement": [
+  "carry out",
+  "apply",
+  "introduce",
+  "enact"
+ ],
+ "implemented": [
+  "introduced",
+  "applied",
+  "carried out"
+ ],
+ "mitigate": [
+  "reduce",
+  "limit",
+  "curb",
+  "ease"
+ ],
+ "enhance": [
+  "improve",
+  "strengthen",
+  "boost",
+  "raise"
+ ],
+ "enhances": [
+  "improves",
+  "strengthens",
+  "boosts"
+ ],
+ "optimum": [
+  "best",
+  "ideal",
+  "optimal"
+ ],
+ "crucial": [
+  "key",
+  "central",
+  "vital",
+  "essential"
+ ],
+ "pivotal": [
+  "central",
+  "key",
+  "decisive"
+ ],
+ "robust": [
+  "strong",
+  "solid",
+  "resilient"
+ ],
+ "comprehensive": [
+  "full",
+  "complete",
+  "thorough",
+  "broad"
+ ],
+ "substantial": [
+  "large",
+  "considerable",
+  "meaningful"
+ ],
+ "considerable": [
+  "large",
+  "substantial",
+  "significant"
+ ],
+ "additionally": [
+  "also",
+  "in addition",
+  "further"
+ ],
+ "especially": [
+  "particularly",
+  "notably",
+  "above all"
+ ],
+ "particularly": [
+  "especially",
+  "notably",
+  "specifically"
+ ],
+ "currently": [
+  "now",
+  "at present",
+  "today"
+ ],
+ "modern": [
+  "current",
+  "contemporary",
+  "present-day"
+ ],
+ "traditional": [
+  "conventional",
+  "established",
+  "long-standing"
+ ],
+ "individual": [
+  "person",
+  "single",
+  "separate"
+ ],
+ "individuals": [
+  "people",
+  "persons",
+  "citizens"
+ ],
+ "objective": [
+  "goal",
+  "aim",
+  "purpose",
+  "target"
+ ],
+ "strategy": [
+  "plan",
+  "approach",
+  "tactic"
+ ],
+ "framework": [
+  "structure",
+  "model",
+  "system"
+ ],
+ "context": [
+  "setting",
+  "background",
+  "situation"
+ ],
+ "process": [
+  "procedure",
+  "system",
+  "operation"
+ ],
+ "effect": [
+  "impact",
+  "result",
+  "outcome"
+ ],
+ "effects": [
+  "impacts",
+  "results",
+  "outcomes"
+ ],
+ "consequence": [
+  "result",
+  "effect",
+  "outcome"
+ ],
+ "advantage": [
+  "benefit",
+  "edge",
+  "strength"
+ ],
+ "disadvantage": [
+  "drawback",
+  "weakness",
+  "downside"
+ ],
+ "limitation": [
+  "constraint",
+  "weakness",
+  "restriction"
+ ],
+ "evidence": [
+  "proof",
+  "support",
+  "findings"
+ ],
+ "theory": [
+  "model",
+  "framework",
+  "hypothesis"
+ ],
+ "conclusion": [
+  "finding",
+  "judgement",
+  "takeaway"
+ ],
+ "recommendation": [
+  "advice",
+  "suggestion",
+  "proposal"
+ ],
+ "opportunity": [
+  "chance",
+  "opening",
+  "prospect"
+ ],
+ "challenge": [
+  "difficulty",
+  "obstacle",
+  "problem"
+ ],
+ "solution": [
+  "answer",
+  "remedy",
+  "fix"
+ ],
+ "majority": [
+  "most",
+  "bulk",
+  "greater part"
+ ],
+ "minority": [
+  "few",
+  "smaller part"
+ ],
+ "essential": [
+  "central",
+  "key",
+  "vital"
+ ],
+ "vital": [
+  "central",
+  "key",
+  "essential"
+ ]
+}

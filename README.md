@@ -24,6 +24,9 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | --- | --- |
 | Humaniser Editor | Competitor-style workspace: selectable sentences, floating Improve / Rewrite / Continue writing / Cite / Shorten actions, highlighted tells, score card with the three-way split, "Why it triggers AI detection?" findings, plagiarism panel |
 | Readiness Audit | Ranks the properties that make a draft read as machine-written (formulaic phrases, stock openers, uniform rhythm, elevated vocabulary, hedging, passive, contraction and repetition patterns) with a concrete editing action per finding |
+| Grammar check and repair | Ten rule families (articles, doubled words, apostrophes, agreement, mass nouns, quantifier agreement, heteronyms such as practice/practise, affect/effect, sentence run-ons, split words) with a suggested repair each; `/grammar/fix` applies only the unambiguous ones and reports before/after counts |
+| Tone presets | Academic / Formal / Simple / Casual / Natural / Concise / Expanded, each pinned to its own voice for the whole loop (`/tones`, `/retone`) |
+| Inline synonyms | Click any word in the editor for same-word-class alternatives. Function words and claim-strength words (`significant`, `may`, `not`) are explicitly refused rather than given a risky swap (`/synonyms`) |
 | Rewrite-and-verify coach | Rewrites, re-audits and repeats up to four passes, stopping on `clean`, `no_change`, `no_further_action` or budget, and returning every attempt with its before/after numbers |
 | Originality check | Local 8-gram comparison against sources you supply (pasted text or a folder of TXT/MD/DOCX/PDF), with located excerpts and an explicit "this never searches the web" scope note |
 | AI Writing Studio | Ten writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions |
@@ -154,6 +157,24 @@ Custom style instructions are intentionally rule-based and documented. Recognise
 
 Scanned PDFs require a local Tesseract installation plus the OCR extra (`pip install -e '.[ocr]'`). OCR is never performed by a cloud service. When unavailable, the API reports a clear error and the model status endpoint reports `ocr.available: false`.
 
+## Rewriting quality: what is enforced, and how it is measured
+
+A rewriter fails in four visible ways. Each has a mechanism and a number.
+
+| Failure | Mechanism | Measured result |
+| --- | --- | --- |
+| Wrong synonym ("can *better* efficiency") | Every substitution is now same-word-class: a verb never becomes an adjective, a noun never becomes a verb, a plural keeps its number. Learned pairs are filtered at load time, not just at rewrite time | Word-class conflicts fell from **23.5%** of pairs to **6.7%** (human-written), and the remaining ones are same-class pairs whose class is ambiguous to the rule set |
+| Invented words ("saided", "liking") | `normalise` never ships a form outside the known-word vocabulary; irregular past tenses are mapped explicitly, and a generated form must have a real stem | `long-term` no longer becomes `long-word`; `reported → said`, not `saided` |
+| Formulaic phrasing left behind | A curated 400-pair register bank with `replace_all`, so two copies of "utilize" are both rewritten. Register files win on discourse markers, which keeps the modes audibly different | AI-isms per 100 words fell from **7.83 → 1.15** (human-written), **1.54** (simple), **3.26** (academic) |
+| Broken sentences | Serial-list split guard, subject/predicate guard, phrase-deletion guard, stacked-marker cleanup, then a grammar repair pass | Grammar defects across the evaluation set fell **11 → 1** in every mode; broken sentence starts **→ 0** |
+
+Reproduce it:
+
+```bash
+python scripts/eval_rewrite.py            # summary table, 8 samples x 6 modes
+python scripts/eval_rewrite.py --verbose  # per-sample output and swaps
+```
+
 ## Editor features and their honest limits
 
 The Humaniser Editor mirrors the workflow of commercial humanisers: select a sentence, act on it, and watch the score card and explanations update. What differs is the claim being made.
@@ -177,15 +198,45 @@ The default detector is an **interpretable heuristic** based on published lingui
 - Short, edited, translated or highly formulaic human writing can be misclassified.
 - Do not use it as sole evidence in academic misconduct, employment, legal or other high-stakes decisions.
 
-If you have a labelled dataset, you can train and evaluate a local classifier:
+### Training it on your own data
+
+The single most common mistake is training on AI text only, or on one model's
+output only. A classifier learns whatever separates the two piles you give it,
+so with no real human text it learns "my template" versus "my other template".
+`build_detection_dataset.py` refuses that setup and builds a paired set instead:
 
 ```bash
-python training/scripts/train_detector.py data/detection/labelled.csv \
-  --text-column text --label-column label
+# Paired set: ASSET originals (human) + ASSET simplifications (model) + this
+# project's own AI text, split by source document with a near-duplicate guard.
+python training/scripts/build_detection_dataset.py \
+  --asset-dir data/raw/asset --include-asset-rewrites \
+  --output data/detection/labelled.csv
+
+# Add your own human writing (recommended: the domain you actually care about).
+python training/scripts/build_detection_dataset.py \
+  --human-dir ~/corpus/student-essays --output data/detection/labelled.csv
+
+python training/scripts/train_detector.py data/detection/labelled.csv
 python training/scripts/evaluate_detector.py data/detection/labelled.csv
 ```
 
-The CSV needs `text` and `label` columns (`human`/`ai` or `0`/`1`). Training uses scikit-learn logistic regression over the same linguistic features and stores honest holdout metrics in `models/detection_models/metadata.json`. No transformer is required.
+Two rules are enforced by the builder, because both silently destroy accuracy:
+
+* **the raw AI prompts are labelled AI**, not only this project's rewrites of
+  them — otherwise the model has never seen plain AI text and scores it human;
+* **the split is grouped by source document** with a Jaccard near-duplicate
+  guard, so near-copies of the same text cannot sit on both sides.
+
+Measured on the bundled ASSET pairs (630 documents, 80/20 grouped split):
+
+| Model | Accuracy | F1 | ROC-AUC | Test rows |
+| --- | --- | --- | --- | --- |
+| Logistic regression over 30 linguistic features | 0.881 | 0.870 | 0.946 | 127 |
+
+That number is honest but narrow: ASSET originals are Wikipedia sentences and
+ASSET simplifications are one model's rewrites, so it measures "Wikipedia versus
+simplified Wikipedia", not student essays versus ChatGPT. Feed it your own
+domain data and re-read the holdout metrics before quoting them.
 
 ## Detector robustness (defensive research)
 
@@ -321,7 +372,8 @@ above 1 KB) is enabled for the larger JSON reports.
 ## Project structure
 
 ```text
-ai_engine/             Shared writing engine, configuration, lexicon, transforms, readiness audit
+ai_engine/             Shared writing engine, configuration, lexicon, transforms, readiness
+                       audit, word-class rules, grammar checker/corrector, vocabulary guard
 detection_engine/      Features, heuristic scoring, optional classifier, reports
 document_processing/   TXT/DOCX/PDF extraction, export, segmentation
 backend/app/           FastAPI application
@@ -329,8 +381,9 @@ backend/app/           FastAPI application
   services/            Writing, detection, comparison, quality, documents, history, cache
   database/            SQLite schema, tuned connections and persistence
 frontend/              Local single-page web interface (no build step); editor.js is the Humaniser Editor
-training/              Lexicon, dataset and detector training scripts
+training/              Lexicon, rewrite-quality and detection datasets, detector training
 scripts/               Performance benchmark (cold vs cached operations)
+scripts/               Rewrite-quality evaluation, performance benchmark
 tests/                 Unit, integration and API tests
 docs/                  Architecture and data documentation
 ```
@@ -342,12 +395,17 @@ pytest
 ruff check ai_engine detection_engine document_processing backend tests training
 ```
 
-The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, **mode distinctness (every mode must produce different output)**, register vocabulary, inflection and article agreement, marker de-duplication, blocklisted learned pairs, and the full HTTP API, the readiness audit, the rewrite-and-verify coach, local originality matching with excerpt fidelity, quote detection, continuation scaffolds, hyphenated-word integrity, serial-list split safety and stacked-marker cleanup.
+The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, **mode distinctness (every mode must produce different output)**, register vocabulary, inflection and article agreement, marker de-duplication, blocklisted learned pairs, and the full HTTP API, the readiness audit, the rewrite-and-verify coach, local originality matching with excerpt fidelity, quote detection, continuation scaffolds, hyphenated-word integrity, serial-list split safety, stacked-marker cleanup,
+**word-class safety of every substitution**, grammar check/repair with the
+practice/practise and affect/effect heteronyms, the phrase bank's register
+distinctness, synonym refusal rules, tone-preset pinning, and the detection
+dataset builder's two leakage rules.
 
 A reproducible before/after benchmark for the caching layer:
 
 ```bash
 python scripts/bench_perf.py --chars 28000 --repeats 5
+python scripts/eval_rewrite.py        # rewrite quality: AI-isms, word-class errors, grammar
 ```
 
 ## Ethical use
