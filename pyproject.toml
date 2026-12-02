@@ -1,0 +1,79 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "humaniseai"
+version = "0.1.0"
+description = "Local AI writing and text intelligence platform. Deterministic, private, no third-party LLM."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "slowjerm1" }]
+keywords = [
+    "nlp",
+    "writing-assistant",
+    "text-simplification",
+    "ai-text-detection",
+    "adversarial-robustness",
+    "local-first",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "pydantic>=2.6",
+    "python-multipart>=0.0.9",
+    "pypdf>=4.0",
+    "python-docx>=1.1",
+    "reportlab>=4.0",
+]
+
+[project.optional-dependencies]
+ml = ["scikit-learn>=1.4", "joblib>=1.3"]
+ocr = ["pytesseract>=0.3.10", "pdf2image>=1.17"]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=4.1",
+    "httpx>=0.27",
+    "ruff>=0.4",
+]
+
+[project.scripts]
+humaniseai = "ai_engine.cli:main"
+
+[project.urls]
+Repository = "https://github.com/slowjerm1/humanizer_AI"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ai_engine*", "detection_engine*", "document_processing*", "backend*"]
+exclude = ["tests*", "training*", "frontend*"]
+
+[tool.setuptools.package-data]
+ai_engine = ["resources/*.json"]
+backend = ["database/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+# Long strings/regexes are intentional in linguistic resources and fixtures.
+# FastAPI's File/Query defaults are the documented dependency-injection pattern.
+ignore = ["E501", "B008"]
