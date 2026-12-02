@@ -12,7 +12,6 @@ import json
 import logging
 import os
 import re
-import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
