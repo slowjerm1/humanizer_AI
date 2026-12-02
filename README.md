@@ -3,7 +3,7 @@
 **Local AI writing and text intelligence platform.**
 HumaniseAI combines a configurable writing studio, an independent AI-likeness detector, comparison and quality-assurance tools, document processing, and a detector-robustness lab. It runs entirely on your machine.
 
-> **No third-party LLM.** The current release uses a deterministic transformation engine and a lexicon learned from human rewrites. It does not call OpenAI, Anthropic, Google, Hugging Face inference, or any other hosted model. No API keys are required.
+> **Local-only AI.** The built-in deterministic engine always works offline. You can optionally enable an open-weight model through Ollama running on the same computer for context-aware rewriting. The adapter accepts loopback addresses only; no cloud LLM APIs or API keys are used.
 
 ---
 
@@ -14,7 +14,7 @@ The architecture follows the supplied *Refined complete architecture for Humanis
 - **Human-Written mode is a writing mode**, not a detector or a separate application. It shares one engine with Academic, Formal, Simple, Flowing, Informal, Expand, Shorten, Paraphrase, Free and Standard modes.
 - **AI detection is an independent analytical operation.** It reports linguistic characteristics and uncertainty; it never claims proof of authorship and is not the objective of Human-Written mode.
 - **Quality assurance is explicit.** Citations, numbers, named entities, terminology, structure, readability and completeness are checked and flagged for human review.
-- **Local first.** SQLite, local files, no telemetry, no cloud dependency.
+- **Local first.** SQLite, local files, no telemetry, no cloud dependency. Optional Ollama inference is restricted to localhost/loopback and falls back to the deterministic engine.
 
 The implementation is a modular monolith: distinct services behind a FastAPI application, with a local web interface and a CLI.
 
@@ -26,7 +26,7 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | Readiness Audit | Ranks the properties that make a draft read as machine-written (formulaic phrases, stock openers, uniform rhythm, elevated vocabulary, hedging, passive, contraction and repetition patterns) with a concrete editing action per finding |
 | Rewrite-and-verify coach | Rewrites, re-audits and repeats up to four passes, stopping on `clean`, `no_change`, `no_further_action` or budget, and returning every attempt with its before/after numbers |
 | Originality check | Local 8-gram comparison against sources you supply (pasted text or a folder of TXT/MD/DOCX/PDF), with located excerpts and an explicit "this never searches the web" scope note |
-| AI Writing Studio | Ten writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions |
+| AI Writing Studio | Eleven writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions, optional local Ollama model |
 | Human-Written mode | Reduces formulaic phrasing, varies sentences, uses natural vocabulary and contractions while preserving meaning, citations and terminology |
 | Academic Writing | Academic register with citations, technical terms and qualifications protected |
 | Paraphrasing | Restructures clauses (not just words) while preserving meaning |
@@ -36,7 +36,7 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | Document Studio | Import TXT/Markdown/DOCX/PDF, batch extraction, section-aware rewriting, export TXT/DOCX/PDF, optional local OCR |
 | Robustness Lab | RAID-style adversarial attacks for defensive detector evaluation |
 | History & Settings | Local session history, custom styles, browser defaults |
-| Model Management | Engine status, lexicon provenance, optional local detector training, OCR status |
+| Model Management | Engine status, installed local Ollama models, lexicon provenance, optional local detector training, OCR status |
 | Writing Evaluation | Side-by-side mode comparison on readability, sentence variation, formulaic phrasing and preservation checks |
 | Local storage layer | SQLite indexes plus a content-addressed file cache, automatic expiry/LRU eviction and one-command maintenance |
 
@@ -162,7 +162,7 @@ The Humaniser Editor mirrors the workflow of commercial humanisers: select a sen
 | --- | --- |
 | Improve | Runs the coach loop on the selected sentence, shows the stop reason and the local before/after score |
 | Rewrite / Shorten | One deterministic pass through the shared rewrite engine at maximum intensity |
-| Continue writing | Returns three sentence openers, a scaffold, and a list of the evidence the draft is missing (no number, no named source, no example). No generative model runs locally, so it does not write the paragraph for you |
+| Continue writing | Returns three sentence openers, a scaffold, and a list of the evidence the draft is missing (no number, no named source, no example). The editor action remains a scaffold; optional local generative rewriting is available separately in the AI Writing Studio |
 | Cite | Wraps the sentence as a quotation and adds an `(Author, Year, p. __)` placeholder, because rewriting a quote changes what someone said |
 | Check plagiarism | 8-gram overlap against the sources you supply, with excerpts and a word count for the longest run. It does not search the web and is not a plagiarism database |
 
@@ -186,6 +186,12 @@ python training/scripts/evaluate_detector.py data/detection/labelled.csv
 ```
 
 The CSV needs `text` and `label` columns (`human`/`ai` or `0`/`1`). Training uses scikit-learn logistic regression over the same linguistic features and stores honest holdout metrics in `models/detection_models/metadata.json`. No transformer is required.
+
+### Optional local generative writing model
+
+Install Ollama, download a local model (for example `ollama pull qwen2.5:7b`), then enable **Use Ollama on this computer** in the AI Writing Studio. The adapter protects citations, numerical expressions, URLs, acronyms and selected named entities before inference, restores them after rewriting, and applies the existing quality checks. If a protected span or critical QA check fails, the model output is rejected and the deterministic engine is used. Inference is limited to loopback addresses; remote Ollama hosts are deliberately blocked.
+
+See [docs/LOCAL_LLM.md](docs/LOCAL_LLM.md) for installation, model selection, API usage, privacy and troubleshooting.
 
 ## Detector robustness (defensive research)
 

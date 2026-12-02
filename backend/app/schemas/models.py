@@ -134,3 +134,21 @@ class ContinueRequest(BaseModel):
 
 class QuotesRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=400_000)
+
+
+
+class LocalWritingToolRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400_000)
+    llm_model: str | None = Field(default=None, max_length=120)
+
+
+class SummarizeRequest(LocalWritingToolRequest):
+    length: str = Field(default="medium", pattern="^(short|medium|detailed)$")
+
+
+class TranslateRequest(LocalWritingToolRequest):
+    target_language: str = Field(..., min_length=2, max_length=80)
+
+
+class LocalContinueRequest(LocalWritingToolRequest):
+    context: str = Field(default="", max_length=100_000)

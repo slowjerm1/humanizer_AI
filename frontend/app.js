@@ -76,6 +76,8 @@ function writingPayload(text) {
     preserve_citations: $("#preserve-citations").checked,
     preserve_structure: $("#preserve-structure").checked,
     preserve_technical_terms: $("#preserve-terms").checked,
+    use_local_llm: $("#use-local-llm").checked,
+    llm_model: $("#local-llm-model").value.trim() || null,
     seed: Number($("#write-seed").value || 42),
   };
 }
@@ -108,7 +110,10 @@ async function transform() {
     const status = result.quality.summary.status;
     $("#quality-status").className = `badge ${status === "pass" ? "pass" : status === "fail" ? "fail" : "review"}`;
     $("#quality-status").textContent = status.toUpperCase();
-    $("#quality-summary").textContent = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms${result.cached ? " · cached" : ""}`;
+    const qualitySummary = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms${result.cached ? " · cached" : ""}`;
+    $("#quality-summary").textContent = result.warnings && result.warnings.length
+      ? qualitySummary + " · " + result.warnings.join(" · ")
+      : qualitySummary;
     renderQuality($("#quality-checks"), result.quality);
     $("#changes-table").innerHTML = renderChanges(result.changes);
   } catch (error) { toast(error.message); }
@@ -244,8 +249,22 @@ async function loadHistory() {
 async function loadModels() {
   try {
     const status = await api("/models/status");
+    const local = status.local_llm || {};
+    const modelInput = $("#local-llm-model");
+    if (modelInput && !modelInput.value && local.default_model) modelInput.value = local.default_model;
+    const localPanel = document.createElement("div");
+    localPanel.className = "model-card";
+    localPanel.innerHTML = `<h3>Ollama local model</h3>
+      <dl>
+        <dt>Availability</dt><dd>${local.available ? "Available" : "Not running"}</dd>
+        <dt>Host</dt><dd>${esc(local.host || "127.0.0.1")}</dd>
+        <dt>Default model</dt><dd>${esc(local.default_model || "Not configured")}</dd>
+        <dt>Installed models</dt><dd>${esc((local.models || []).join(", ") || "No models detected")}</dd>
+        <dt>Privacy</dt><dd>Loopback only; no hosted inference</dd>
+      </dl>`;
     const card = (title, entries) => `<div class="model-card"><h3>${esc(title)}</h3><dl>${Object.entries(entries).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</dd>`).join("")}</dl></div>`;
     $("#models-status").innerHTML = card("Writing engine", status.writing_engine) + card("Detection engine", status.detection_engine) + card("Storage paths", status.paths);
+    $("#models-status").prepend(localPanel);
   } catch (error) { toast(error.message); }
 }
 
