@@ -12,6 +12,7 @@ from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
 from detection_engine.classifier import load_trained_detector
 from detection_engine.service import DetectionService
+from document_processing.ocr import ocr_status
 
 _engine: WritingEngine | None = None
 _detector: DetectionService | None = None
@@ -68,6 +69,7 @@ def model_status() -> dict:
             "models": str(settings.model_dir),
             "database": str(settings.database_path),
         },
+        "ocr": ocr_status(),
         "optional_local_models": {
             "base_models_directory": str(settings.model_dir / "base_models"),
             "writing_adapters_directory": str(settings.model_dir / "writing_adapters"),

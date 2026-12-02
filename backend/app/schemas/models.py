@@ -75,6 +75,11 @@ class RobustnessRequest(BaseModel):
     seed: int = 42
 
 
+class EvaluateWritingRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=200_000)
+    modes: list[WritingMode] | None = None
+
+
 class TrainDetectorRequest(BaseModel):
     csv_path: str
     text_column: str = "text"

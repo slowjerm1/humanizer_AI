@@ -26,13 +26,14 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | Human-Written mode | Reduces formulaic phrasing, varies sentences, uses natural vocabulary and contractions while preserving meaning, citations and terminology |
 | Academic Writing | Academic register with citations, technical terms and qualifications protected |
 | Paraphrasing | Data-driven lexical substitution and sentence restructuring |
-| AI Detector | Overall AI-likeness estimate, three-way probability split, uncertainty band, sentence and paragraph analysis, explanations with examples, HTML/JSON reports |
+| AI Detector | Overall AI-likeness estimate, three-way probability split, uncertainty band, sentence and paragraph analysis, explanations with examples, HTML/JSON/PDF reports |
 | Comparison Studio | Word/sentence diff, content similarity, additions/deletions/replacements |
 | Quality Assurance | Citation, numerical, named-entity, terminology, structure, readability, repetition, grammar and completeness checks |
-| Document Studio | Import TXT/Markdown/DOCX/PDF, section-aware rewriting, export TXT/DOCX/PDF |
+| Document Studio | Import TXT/Markdown/DOCX/PDF, batch extraction, section-aware rewriting, export TXT/DOCX/PDF, optional local OCR |
 | Robustness Lab | RAID-style adversarial attacks for defensive detector evaluation |
 | History & Settings | Local session history, custom styles, browser defaults |
-| Model Management | Engine status, lexicon provenance, optional local detector training |
+| Model Management | Engine status, lexicon provenance, optional local detector training, OCR status |
+| Writing Evaluation | Side-by-side mode comparison on readability, sentence variation, formulaic phrasing and preservation checks |
 
 ## Quick start
 
@@ -96,6 +97,10 @@ Modes are configuration profiles on the same engine. Example request:
 `POST /api/v1/humanize` is a convenience endpoint that forces `mode = human_written`; `/paraphrase` and `/academic` work the same way. All of them call the shared writing service.
 
 Custom style instructions are intentionally rule-based and documented. Recognised phrases include `no contractions`, `short sentences`, `simple`/`plain`, `no spelling changes`, `no transitions`, and `formal`. Unknown instructions are ignored rather than sent to an external model.
+
+### Optional OCR
+
+Scanned PDFs require a local Tesseract installation plus the OCR extra (`pip install -e '.[ocr]'`). OCR is never performed by a cloud service. When unavailable, the API reports a clear error and the model status endpoint reports `ocr.available: false`.
 
 ## AI detection: honest scope
 
@@ -167,7 +172,7 @@ pytest
 ruff check ai_engine detection_engine document_processing backend tests training
 ```
 
-The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, and the full HTTP API.
+The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, and the full HTTP API.
 
 ## Ethical use
 

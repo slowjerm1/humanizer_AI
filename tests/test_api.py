@@ -58,6 +58,36 @@ def test_detection_and_report(client):
     assert "AI DETECTION REPORT" in html.text
 
 
+def test_detection_report_pdf(client):
+    report = client.post(
+        "/api/v1/detect",
+        json={"text": "Furthermore, the framework demonstrates a comprehensive approach to evaluation."},
+    ).json()
+    response = client.get(f"/api/v1/detect/report/{report['report_id']}/pdf")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
+
+
+def test_writing_evaluation(client):
+    response = client.post(
+        "/api/v1/evaluate/writing",
+        json={
+            "text": "Furthermore, it is important to note that we utilize this method. The committee was established in 1990 and comprises numerous members.",
+            "modes": ["human_written", "simple", "academic"],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [mode["mode"] for mode in body["modes"]] == [
+        "human_written",
+        "simple",
+        "academic",
+    ]
+    assert "Detector scores are intentionally excluded" in body["note"]
+    assert all("quality" in mode for mode in body["modes"])
+
+
 def test_compare_and_quality(client):
     original = "The study (Davis et al., 2024) found a 12.5% increase."
     revised = "The study (Davis et al., 2024) found a 12.5% rise."
@@ -99,6 +129,36 @@ def test_document_workflow(client):
     assert client.delete(f"/api/v1/documents/{document_id}").status_code == 200
 
 
+def test_batch_documents(client):
+    response = client.post(
+        "/api/v1/documents/batch",
+        files=[
+            ("files", ("first.txt", b"The committee was established in 1990.", "text/plain")),
+            ("files", ("second.txt", b"It has numerous members.", "text/plain")),
+        ],
+        data={"operation": "extract"},
+    )
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert len(results) == 2
+    assert all(item["status"] == "ok" for item in results)
+
+    rewritten = client.post(
+        "/api/v1/documents/batch",
+        files=[("files", ("third.txt", b"Furthermore, we utilize this method.", "text/plain"))],
+        data={"operation": "rewrite", "mode": "simple"},
+    )
+    assert rewritten.status_code == 200
+    assert "text" in rewritten.json()["results"][0]
+
+    invalid = client.post(
+        "/api/v1/documents/batch",
+        files=[("files", ("x.txt", b"text", "text/plain"))],
+        data={"operation": "unknown"},
+    )
+    assert invalid.status_code == 400
+
+
 def test_history_dashboard_and_models(client):
     history = client.get("/api/v1/history?kind=all&limit=5")
     assert history.status_code == 200
@@ -109,6 +169,7 @@ def test_history_dashboard_and_models(client):
     status = client.get("/api/v1/models/status")
     assert status.status_code == 200
     assert status.json()["writing_engine"]["third_party_llm"] is False
+    assert "available" in status.json()["ocr"]
 
 
 def test_robustness_endpoints(client):

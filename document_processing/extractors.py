@@ -42,7 +42,7 @@ def extract_docx(data: bytes) -> str:
     return "\n".join(parts)
 
 
-def extract_pdf(data: bytes) -> tuple[str, dict]:
+def extract_pdf(data: bytes, ocr: bool = False) -> tuple[str, dict]:
     try:
         import io
 
@@ -63,21 +63,27 @@ def extract_pdf(data: bytes) -> tuple[str, dict]:
                 if value
             }
         )
-    return "\n\n".join(page for page in pages if page.strip()), metadata
+    text = "\n\n".join(page for page in pages if page.strip())
+    if not text.strip() and ocr:
+        from document_processing.ocr import extract_text_from_scanned_pdf
+
+        text = extract_text_from_scanned_pdf(data)
+        metadata["ocr"] = True
+    return text, metadata
 
 
-def extract_document(data: bytes, filename: str) -> ExtractedDocument:
+def extract_document(data: bytes, filename: str, ocr: bool = False) -> ExtractedDocument:
     suffix = Path(filename).suffix.lower()
     if suffix in {".txt", ".md", ".text"}:
         return ExtractedDocument(extract_txt(data), filename, "txt")
     if suffix == ".docx":
         return ExtractedDocument(extract_docx(data), filename, "docx")
     if suffix == ".pdf":
-        text, metadata = extract_pdf(data)
+        text, metadata = extract_pdf(data, ocr=ocr)
         if not text.strip():
             raise ValueError(
-                "No extractable text found in PDF. Scanned documents require OCR, "
-                "which is not enabled in this release."
+                "No extractable text found in PDF. Scanned documents require OCR; "
+                "retry with OCR enabled if Tesseract is installed locally."
             )
         return ExtractedDocument(text, filename, "pdf", metadata)
     raise ValueError(f"Unsupported document format: {suffix or 'unknown'}")

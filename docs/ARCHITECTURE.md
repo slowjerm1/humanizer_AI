@@ -87,10 +87,10 @@ POST /api/v1/detect
 
 The v1 API is documented at `/docs`. It includes:
 
-- Writing: `/write`, `/humanize`, `/paraphrase`, `/academic`
-- Detection: `/detect`, `/detect/document`, `/detect/report/{id}`, `/detect/report/{id}/html`
+- Writing: `/write`, `/humanize`, `/paraphrase`, `/academic`, `/evaluate/writing`
+- Detection: `/detect`, `/detect/document`, `/detect/report/{id}`, `/detect/report/{id}/html`, `/detect/report/{id}/pdf`
 - Comparison: `/compare`, `/quality/check`
-- Documents: upload, list, retrieve, rewrite, export, delete
+- Documents: upload, batch upload/extract/rewrite, list, retrieve, rewrite, export, delete
 - History: list, retrieve, delete, dashboard
 - Configuration: `/config`, `/modes`, custom styles
 - Models: status, reload, train detector
@@ -102,6 +102,7 @@ The v1 API is documented at `/docs`. It includes:
 - **New writing mode**: add a `ModeProfile` and enum value.
 - **New detector features**: extend `FeatureSet`; retrain the classifier.
 - **New document formats**: add an extractor/exporter and register the extension.
+- **OCR**: optional local Tesseract support is isolated in `document_processing/ocr.py`; it is disabled unless the binary and Python packages are present.
 - **New robustness attacks**: add a `Transform` and register it in `RAID_RATES`.
 
 ## Non-functional properties
