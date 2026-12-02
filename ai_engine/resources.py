@@ -24,6 +24,43 @@ def ai_isms() -> dict[str, str]:
     return dict(_load("ai_isms.json"))
 
 
+def ai_isms_formal() -> dict[str, str]:
+    return dict(_load("ai_isms_formal.json"))
+
+
+def ai_isms_simple() -> dict[str, str]:
+    return dict(_load("ai_isms_simple.json"))
+
+
+def ai_isms_casual() -> dict[str, str]:
+    return dict(_load("ai_isms_casual.json"))
+
+
+def lexicon_blocklist() -> dict[str, list[str]]:
+    """Substitutions that are never applied, even if a dataset contains them."""
+    data = _load("lexicon_blocklist.json")
+    return {
+        "sources": {item.lower() for item in data.get("sources", [])},
+        "targets": {item.lower() for item in data.get("targets", [])},
+    }
+
+
+def lexicon_formal() -> dict[str, str]:
+    return dict(_load("lexicon_formal.json"))
+
+
+def lexicon_casual() -> dict[str, str]:
+    return dict(_load("lexicon_casual.json"))
+
+
+def lexicon_simple() -> dict[str, str]:
+    return dict(_load("lexicon_simple.json"))
+
+
+def condensations() -> dict[str, str]:
+    return dict(_load("condensations.json"))
+
+
 def contractions() -> dict[str, str]:
     return dict(_load("contractions.json"))
 

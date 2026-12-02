@@ -72,6 +72,22 @@ def replace_spans(text: str, replacements: list[tuple[int, int, str]]) -> str:
     return text
 
 
+def preserve_inflection(source: str, target: str) -> str:
+    """Match a substitution target's endings to the word it replaces."""
+    src, tgt = source.lower(), target.lower()
+    if " " in tgt or len(tgt) < 3:
+        return target
+    if src.endswith("ing") and not tgt.endswith("ing"):
+        stem = tgt[:-1] if tgt.endswith("e") else tgt
+        return stem + "ing"
+    if src.endswith("ed") and not tgt.endswith(("ed", "ing")):
+        stem = tgt[:-1] if tgt.endswith("e") else tgt
+        return stem + "ed"
+    if src.endswith("s") and not src.endswith(("ss", "us", "is")) and not tgt.endswith("s"):
+        return tgt + "s"
+    return target
+
+
 def _record(changes: list[Change], transform: str, source: str, target: str) -> None:
     for change in changes:
         if change.transform == transform and change.source == source and change.target == target:
@@ -83,9 +99,18 @@ def _record(changes: list[Change], transform: str, source: str, target: str) -> 
 class PhraseSubstitution(Transform):
     """Replace phrases from a mapping, preserving case and optional removal."""
 
-    def __init__(self, name: str, mapping: dict[str, str], rate: float = 1.0) -> None:
+    def __init__(
+        self,
+        name: str,
+        mapping: dict[str, str],
+        rate: float = 1.0,
+        unique_targets: bool = True,
+    ) -> None:
         super().__init__(rate)
         self.name = name
+        # Vocabulary swaps legitimately recur ("use" appears many times);
+        # register rewrites of discourse markers must not.
+        self.unique_targets = unique_targets
         self.mapping = {key.lower(): value for key, value in mapping.items()}
         alternatives = sorted(self.mapping, key=len, reverse=True)
         pattern = "|".join(re.escape(item) for item in alternatives)
@@ -96,13 +121,31 @@ class PhraseSubstitution(Transform):
         chosen = set(take(len(matches), self.rate, rng))
         replacements: list[tuple[int, int, str]] = []
         changes: list[Change] = []
+        used_targets: set[str] = set()
+        seen_sources: set[str] = set()
         for index, match in enumerate(matches):
             if index not in chosen:
                 continue
             source = match.group(1)
+            # If the text repeats a phrase ("Furthermore, ..." twice), only the
+            # first occurrence is rewritten. Rewriting every copy is precisely
+            # what leaves a page peppered with "Also," and looks mechanical.
+            source_key = source.lower()
+            if source_key in seen_sources:
+                continue
+            seen_sources.add(source_key)
             target = self.mapping.get(source.lower(), source)
             if target:
                 target = preserve_case(source, target)
+            # Different source phrases often share one replacement
+            # ("furthermore"/"moreover"/"in addition" -> "also"). Repeating that
+            # replacement throughout a document is the loudest tell of a
+            # machine rewrite, so each distinct replacement is used at most once
+            # and later occurrences are left alone.
+            if self.unique_targets and target and target.lower() in used_targets:
+                continue
+            if self.unique_targets and target:
+                used_targets.add(target.lower())
             start, end = match.start(1), match.end(1)
             if not target and end < len(text) and text[end] == " ":
                 end += 1
@@ -123,29 +166,244 @@ class LexicalSubstitution(Transform):
     def apply(self, text: str, rng: random.Random) -> TransformResult:
         spans = word_spans(text)
         candidates = [
-            (index, span)
-            for index, span in enumerate(spans)
+            span
+            for span in spans
             if self.lexicon.candidates(span.text)
             and not is_probable_proper_noun(text, span.start, span.text)
         ]
+        # Indices address the candidate list, not the word list. Mixing the two
+        # meant a substitution was only applied when a random candidate index
+        # happened to equal the word's position in the sentence.
         chosen = set(take(len(candidates), self.rate, rng))
         replacements: list[tuple[int, int, str]] = []
         changes: list[Change] = []
-        for index, span in candidates:
+        seen_sources: set[str] = set()
+        for index, span in enumerate(candidates):
             if index not in chosen:
+                continue
+            # Never rewrite the same word twice in one pass; repeated swaps read
+            # like a thesaurus was applied mechanically.
+            if span.text.lower() in seen_sources:
                 continue
             target = self.lexicon.choose(span.text, rng)
             if not target:
                 continue
+            # Carry the source inflection over to the target: "initiatives" ->
+            # "efforts", "learning" -> "learning". This avoids "manys",
+            # "differents" and "learn".
+            target = preserve_inflection(span.text, target)
+            # Skip swaps that only change inflection ("significant" -> "significants"
+            # or a stem match), which read as errors rather than rewrites.
+            if target.lower().rstrip("s") == span.text.lower().rstrip("s"):
+                continue
+            seen_sources.add(span.text.lower())
             target = preserve_case(span.text, target)
             replacements.append((span.start, span.end, target))
             _record(changes, self.name, span.text, target)
         return TransformResult(replace_spans(text, replacements), changes)
 
 
+class WordinessReduction(Transform):
+    """Trim redundant word pairs and empty intensifiers, keeping every fact."""
+
+    name = "wordiness"
+
+    REDUNDANT_PAIRS = {
+        "absolutely essential": "essential",
+        "advance planning": "planning",
+        "basic fundamentals": "fundamentals",
+        "brief summary": "summary",
+        "close proximity": "proximity",
+        "completely eliminate": "eliminate",
+        "currently existing": "existing",
+        "end result": "result",
+        "final outcome": "outcome",
+        "future plans": "plans",
+        "past history": "history",
+        "personal opinion": "opinion",
+        "plan ahead": "plan",
+        "postpone until later": "postpone",
+        "revert back": "revert",
+        "very unique": "unique",
+        "widely used by many people": "widely used",
+    }
+
+    def __init__(self, rate: float = 1.0) -> None:
+        super().__init__(rate)
+        pattern = "|".join(re.escape(key) for key in sorted(self.REDUNDANT_PAIRS, key=len, reverse=True))
+        self.regex = re.compile(rf"\b({pattern})\b", re.IGNORECASE)
+
+    def apply(self, text: str, rng: random.Random) -> TransformResult:
+        replacements: list[tuple[int, int, str]] = []
+        changes: list[Change] = []
+        for match in self.regex.finditer(text):
+            source = match.group(1)
+            target = self.REDUNDANT_PAIRS[source.lower()]
+            target = preserve_case(source, target)
+            replacements.append((match.start(1), match.end(1), target))
+            _record(changes, self.name, source, target)
+        if not replacements:
+            return TransformResult(text, [])
+        return TransformResult(normalize_spacing(replace_spans(text, replacements)), changes)
+
+
+class ArticleAgreement(Transform):
+    """Fix "a/an" and a/an agreement after a word is substituted.
+
+    Lexical substitution can leave "a issue" or "an user" behind. Grammatical
+    errors like that are exactly what makes automated rewriting detectable, so
+    they are repaired deterministically after the swap.
+    """
+
+    name = "article_agreement"
+    PATTERN = re.compile(r"\b(a|an|A|An)\s+([A-Za-z][\w'’-]*)", re.UNICODE)
+    VOWEL_SOUND_EXCEPTIONS = {
+        "user", "users", "university", "unique", "uniform", "union", "united",
+        "universal", "useful", "usual", "usually", "european", "one", "once",
+        "ubiquitous", "utensil", "eulogy", "ewe",
+    }
+    CONSONANT_SOUND_EXCEPTIONS = {
+        "hour", "hours", "honest", "honestly", "honour", "honor", "heir",
+        "x-ray", "mba", "faq", "sos",
+    }
+
+    def apply(self, text: str, rng: random.Random) -> TransformResult:
+        replacements: list[tuple[int, int, str]] = []
+        changes: list[Change] = []
+        for match in self.PATTERN.finditer(text):
+            article, word = match.group(1), match.group(2)
+            lower = word.lower()
+            needs_an = lower[0] in "aeiou"
+            if lower in self.VOWEL_SOUND_EXCEPTIONS or lower.split("-")[0] in self.VOWEL_SOUND_EXCEPTIONS:
+                needs_an = False
+            if lower in self.CONSONANT_SOUND_EXCEPTIONS:
+                needs_an = True
+            expected = "an" if needs_an else "a"
+            if article.lower() == expected:
+                continue
+            replacement = expected.capitalize() if article[:1].isupper() else expected
+            replacements.append((match.start(1), match.end(1), replacement))
+            _record(changes, self.name, f"{article} {word}", f"{replacement} {word}")
+        if not replacements:
+            return TransformResult(text, [])
+        return TransformResult(replace_spans(text, replacements), changes)
+
+
 class Contraction(PhraseSubstitution):
     def __init__(self, mapping: dict[str, str], rate: float) -> None:
         super().__init__("contraction", mapping, rate)
+
+
+class SentenceRestructure(Transform):
+    """Lead with the surrounding clause instead of the subject.
+
+    Applied to long declarative sentences, this is the difference between
+    "paraphrase" and merely swapping words: the sentence's shape changes while
+    every content word, citation and number is preserved.
+    """
+
+    name = "sentence_restructure"
+    CONJUNCTIONS = (" but ", " because ", " although ", " while ", " whereas ")
+
+    def __init__(self, rate: float, min_words: int = 12) -> None:
+        super().__init__(rate)
+        self.min_words = min_words
+
+    def _restructure(self, sentence: str) -> str | None:
+        body = sentence.rstrip()
+        terminal = body[-1] if body and body[-1] in ".!?" else ""
+        if terminal:
+            body = body[:-1]
+        lowered = body.lower()
+        for conjunction in self.CONJUNCTIONS:
+            index = lowered.find(conjunction)
+            if index == -1:
+                continue
+            head = body[:index].strip().rstrip(",;:")
+            tail = body[index + len(conjunction):].strip()
+            if len(head.split()) < 4 or len(tail.split()) < 4:
+                continue
+            if not tail[:1].isalpha():
+                continue
+            # "X but Y" -> "Although X, Y" keeps the causal/concessive link.
+            marker = {" but ": "Although ", " because ": "Because ", " although ": "Although ",
+                      " while ": "While ", " whereas ": "Whereas "}[conjunction]
+            head_lower = head[:1].lower() + head[1:]
+            return f"{marker}{head_lower}, {tail}{terminal or '.'}"
+        return None
+
+    def apply(self, text: str, rng: random.Random) -> TransformResult:
+        spans = sentence_spans(text)
+        eligible = [span for span in spans if len(span.text.split()) >= self.min_words]
+        chosen = set(take(len(eligible), self.rate, rng))
+        replacements: list[tuple[int, int, str]] = []
+        changes: list[Change] = []
+        for index, span in enumerate(eligible):
+            if index not in chosen:
+                continue
+            candidate = self._restructure(span.text)
+            if not candidate:
+                continue
+            replacements.append((span.start, span.end, candidate))
+            _record(changes, self.name, span.text, candidate)
+        return TransformResult(replace_spans(text, replacements), changes)
+
+
+class SentenceMerge(Transform):
+    """Join short adjacent sentences to give text a smoother flow."""
+
+    name = "sentence_merge"
+    LINKERS = (" and ", " — ")
+    MARKER_OPENERS = (
+        "also", "still", "even so", "that said", "however", "moreover",
+        "furthermore", "notably", "consequently", "plus", "so", "thus",
+        "therefore", "in addition", "especially", "keep in mind", "the point is",
+    )
+
+    def _starts_with_marker(self, sentence: str) -> bool:
+        return sentence.lower().lstrip().startswith(self.MARKER_OPENERS)
+
+    def __init__(self, rate: float, max_words: int = 12, min_words: int = 3) -> None:
+        super().__init__(rate)
+        self.max_words = max_words
+        self.min_words = min_words
+
+    def apply(self, text: str, rng: random.Random) -> TransformResult:
+        spans = sentence_spans(text)
+        pairs: list[tuple[Span, Span]] = []
+        index = 0
+        while index < len(spans) - 1:
+            left, right = spans[index], spans[index + 1]
+            gap = text[left.end:right.start]
+            if (
+                gap in {" ", "\n"}
+                and self.min_words <= len(left.text.split()) <= self.max_words
+                and self.min_words <= len(right.text.split()) <= self.max_words
+                and not self._starts_with_marker(left.text)
+                and not self._starts_with_marker(right.text)
+            ):
+                pairs.append((left, right))
+                index += 2
+                continue
+            index += 1
+        chosen = set(take(len(pairs), self.rate, rng))
+        replacements: list[tuple[int, int, str]] = []
+        changes: list[Change] = []
+        for index, (left, right) in enumerate(pairs):
+            if index not in chosen:
+                continue
+            linking = rng.choice(self.LINKERS)
+            right_text = right.text[:1].lower() + right.text[1:]
+            if linking == " and ":
+                merged = f"{left.text.rstrip('.?!')}{linking}{right_text}"
+            elif linking == " — ":
+                # Keep the left sentence's terminal punctuation: "done. — they".
+                merged = f"{left.text} {linking.strip()} {right_text}"
+            else:
+                merged = f"{left.text.rstrip('.?!')}{linking}{right_text}"
+            replacements.append((left.start, right.end, merged))
+            _record(changes, self.name, f"{left.text} {right.text}", merged)
+        return TransformResult(replace_spans(text, replacements), changes)
 
 
 class SentenceSplit(Transform):
@@ -215,6 +473,20 @@ class TransitionInsertion(Transform):
 
     name = "transition"
     MARKERS = ("Also, ", "Still, ", "Even so, ", "That said, ", "At the same time, ")
+    # Markers already present in the text, plus common sentence adverbs. A
+    # second marker produces lines like "Even so, so, the institution ...".
+    EXISTING = (
+        "also,", "still,", "even so,", "that said,", "at the same time,", "however,",
+        "moreover,", "furthermore,", "notably,", "consequently,", "plus,", "so,",
+        "thus,", "therefore,", "in addition,", "especially,", "because ", "although ",
+    )
+
+    def _already_marked(self, sentence: str) -> bool:
+        lowered = sentence.lower().lstrip()
+        if lowered.startswith(self.EXISTING):
+            return True
+        head = lowered.split(",")[0]
+        return head.startswith(("in ", "for ", "with ", "to ", "because", "although", "while"))
 
     def apply(self, text: str, rng: random.Random) -> TransformResult:
         spans = sentence_spans(text)
@@ -222,7 +494,7 @@ class TransitionInsertion(Transform):
             span
             for index, span in enumerate(spans)
             if index > 0
-            and not span.text.startswith(("Also,", "Still,", "Even so,", "That said,", "At the same time,", "However,", "Moreover,", "Furthermore,", "In ", "For "))
+            and not self._already_marked(span.text)
             and span.text[:1].isupper()
         ]
         chosen = set(take(len(eligible), self.rate, rng))
@@ -248,12 +520,31 @@ class ContextExpansion(Transform):
         "From a practical standpoint, ",
     )
 
+    OPENING_ADVERBS = {
+        "also", "however", "moreover", "furthermore", "notably", "still", "so",
+        "plus", "yet", "additionally", "even", "that", "consequently", "thus",
+    }
+
+    def _already_framed(self, sentence: str) -> bool:
+        words = sentence.split()
+        if not words:
+            return True
+        first = words[0].strip(",;:").lower()
+        if first in self.OPENING_ADVERBS:
+            return True
+        # "In practical terms, ..." / "Seen in context, ..." style openers.
+        head, _, rest = sentence.partition(",")
+        return len(head.split()) <= 4 and rest.strip() != ""
+
     def apply(self, text: str, rng: random.Random) -> TransformResult:
         spans = sentence_spans(text)
         eligible = [
             span
             for index, span in enumerate(spans)
-            if index > 0 and len(span.text.split()) >= 8 and span.text[:1].isupper()
+            if index > 0
+            and len(span.text.split()) >= 8
+            and span.text[:1].isupper()
+            and not self._already_framed(span.text)
         ]
         chosen = set(take(len(eligible), self.rate, rng))
         replacements: list[tuple[int, int, str]] = []
