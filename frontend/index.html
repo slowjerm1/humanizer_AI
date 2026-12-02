@@ -88,6 +88,12 @@
               <button id="btn-editor-grammar" class="btn small">Fix grammar</button>
               <button id="btn-editor-analyse" class="btn primary small">Analyse draft</button>
               <button id="btn-editor-improve-all" class="btn small">Improve whole text</button>
+              <label class="deep-toggle" id="deep-toggle-wrap"
+                     title="Rewrite only the sentences that score as AI-like, using a model running on this machine">
+                <input type="checkbox" id="editor-deep" disabled>
+                <span>Deep Humanize (local LLM)</span>
+              </label>
+              <button id="btn-editor-deep" class="btn small" disabled>Deep rewrite</button>
               <button id="btn-editor-undo" class="btn small" disabled
                       title="Nothing to undo yet.">Undo</button>
               <button id="btn-editor-clear" class="btn small">Clear marks</button>
@@ -109,6 +115,7 @@
             </div>
           </div>
 
+          <div id="editor-deep-note" class="deep-note" hidden></div>
           <div id="editor-selection-bar" class="selection-bar">
             <span id="editor-selection-label" class="muted">Click a sentence to act on it.</span>
             <button id="btn-editor-improve-sentence" class="btn small primary">Improve sentence</button>

@@ -20,6 +20,8 @@ const ed = {
   report: null,
   busy: false,
   history: [],          // snapshots of sentences, newest last
+  deepReady: false,     // local generative model reachable and enabled
+  deepPlan: null,       // last sentence selection shown to the writer
 };
 
 const eq = (selector) => document.querySelector(selector);
@@ -668,6 +670,126 @@ document.addEventListener("DOMContentLoaded", edUpdateUndoButton);
 if (document.readyState !== "loading") edInit();
 
 
+
+/* ------------- deep humanize (local LLM) ------------- */
+
+/*
+ * Optional second path. The deterministic engine rewrites everything; the
+ * local model only touches the sentences that score as AI-like. The switch is
+ * disabled until /deep/status reports a reachable model, and the sentence
+ * selection is shown before anything is sent, so the writer always knows what
+ * left the machine-code path and entered the model.
+ */
+
+async function edDeepStatus() {
+  const box = eq("#editor-deep-note");
+  const toggle = eq("#editor-deep");
+  const button = eq("#btn-editor-deep");
+  const wrap = eq("#deep-toggle-wrap");
+  try {
+    const data = await fetch(`${EditorAPI}/deep/status`).then((response) => response.json());
+    ed.deepReady = Boolean(data.ready);
+    toggle.disabled = !data.ready;
+    toggle.checked = false;
+    button.disabled = !data.ready;
+    wrap.classList.toggle("ready", Boolean(data.ready));
+    if (data.ready) {
+      box.hidden = true;
+      wrap.title = `Rewrites only sentences over ${data.sentence_threshold}% using ${data.backend} (${data.health.model || data.mode}), running locally`;
+    } else {
+      box.hidden = false;
+      box.innerHTML = `<strong>Deep Humanize is off.</strong> ${edEscape((data.reasons || []).join(" "))} ` +
+        "The deterministic modes above need no model.";
+    }
+    return data;
+  } catch (error) {
+    ed.deepReady = false;
+    toggle.disabled = true;
+    button.disabled = true;
+    box.hidden = false;
+    box.innerHTML = `<strong>Deep Humanize is off.</strong> ${edEscape(error.message)}`;
+    return null;
+  }
+}
+
+async function edDeepPlan(text) {
+  return edApi("/deep/plan", { text });
+}
+
+async function edDeepRewrite() {
+  const text = edPlainText().trim();
+  if (!text) { edToast("Write something first."); return; }
+  if (!ed.deepReady) { edToast("Deep Humanize is not available."); return; }
+  const button = eq("#btn-editor-deep");
+  const deepMode = eq("#editor-tone");
+  // Deep rewrite follows the tone select when one is chosen, so "Academic +
+  // Deep" is a real combination rather than two unrelated controls.
+  const mode = deepMode && deepMode.value ? deepMode.value : "human_written";
+  button.disabled = true;
+  button.textContent = "Running model…";
+  ed.busy = true;
+  try {
+    // Show the selection first so a long local run is not a black box.
+    const plan = await edDeepPlan(text);
+    ed.deepPlan = plan;
+    const chosen = plan.selected.length;
+    const aboveThreshold = plan.sentences.filter((row) => row.selected).length;
+    if (!chosen) {
+      edLog(
+        "Deep Humanize: nothing to send",
+        `no sentence was over ${plan.threshold}% (highest ${Math.max(0, ...plan.sentences.map((row) => row.score)).toFixed(0)}%)`
+      );
+      edToast("No sentence scored high enough for the local model.");
+      return;
+    }
+    if (aboveThreshold > chosen) {
+      edToast(`Sending the first ${chosen} of ${aboveThreshold} qualifying sentences.`);
+    }
+    const result = await edApi("/deep/rewrite", {
+      text, mode, threshold: plan.threshold, max_sentences: plan.cap, seed: 42,
+    });
+    edSnapshot();
+    ed.sentences = [{ text: result.text, label: "human", score: 0 }];
+    edRender();
+    await edAnalyse(true);
+    edLog(
+      `Deep Humanize: rewrote ${result.stats.accepted} of ${result.stats.requested} selected sentence(s)`,
+      `${result.backend} · local score ${result.stats.score_before.toFixed(0)}% → ${result.stats.score_after.toFixed(0)}% · ` +
+      `${result.stats.rejected} rewrite(s) rejected by the preservation checks`
+    );
+    const rejected = result.rewrites.filter((item) => !item.accepted);
+    if (rejected.length) {
+      edLog(
+        "Rewrites rejected (engine version kept)",
+        rejected.slice(0, 3).map((item) => `sentence ${item.index + 1}: ${item.reasons.join("; ")}`).join(" | ")
+      );
+    }
+  } catch (error) {
+    edToast(error.message);
+  } finally {
+    ed.busy = false;
+    button.disabled = !ed.deepReady;
+    button.textContent = "Deep rewrite";
+    edUpdateUndoButton();
+  }
+}
+
+function edBindDeep() {
+  eq("#editor-deep").addEventListener("change", (event) => {
+    const on = event.target.checked;
+    eq("#btn-editor-deep").disabled = !on || !ed.deepReady;
+    if (on) edToast("Deep Humanize armed: Deep rewrite sends only the sentences it lists.");
+  });
+  eq("#btn-editor-deep").addEventListener("click", edDeepRewrite);
+}
+
+function edInitDeep() {
+  edBindDeep();
+  edDeepStatus();
+}
+
+document.addEventListener("DOMContentLoaded", edInitDeep);
+if (document.readyState !== "loading") edInitDeep();
 
 /* ------------- synonyms, grammar, tone ------------- */
 

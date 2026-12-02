@@ -143,6 +143,31 @@ class RetoneRequest(BaseModel):
     max_attempts: int = Field(default=2, ge=1, le=4)
 
 
+class DeepRequest(BaseModel):
+    """Deep Humanize: sentence-level rewriting with a local generative model."""
+
+    text: str = Field(..., min_length=1, max_length=200_000)
+    mode: WritingMode = WritingMode.HUMAN_WRITTEN
+    preset: TonePreset | None = None
+    threshold: float | None = Field(default=None, ge=0, le=100)
+    max_sentences: int | None = Field(default=None, ge=1, le=200)
+    seed: int | None = None
+    backend: str | None = None
+    sentences: list[int] | None = Field(
+        default=None,
+        max_length=200,
+        description="Rewrite these sentence indices regardless of score.",
+    )
+
+
+class DeepPlanRequest(BaseModel):
+    """Dry run: which sentences would Deep Humanize send to the model?"""
+
+    text: str = Field(..., min_length=1, max_length=200_000)
+    threshold: float | None = Field(default=None, ge=0, le=100)
+    max_sentences: int | None = Field(default=None, ge=1, le=200)
+
+
 class SynonymRequest(BaseModel):
     """Word or document to propose same-class alternatives for."""
 

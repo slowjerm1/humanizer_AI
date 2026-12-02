@@ -5,9 +5,12 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from ai_engine.readiness import readiness_audit
+from backend.app.core.config import settings
 from backend.app.schemas.models import (
     CoachRequest,
     ContinueRequest,
+    DeepPlanRequest,
+    DeepRequest,
     PlagiarismRequest,
     QuotesRequest,
     RetoneRequest,
@@ -16,10 +19,12 @@ from backend.app.schemas.models import (
 from backend.app.services import (
     coach_service,
     continuation_service,
+    deep_service,
     grammar_service,
     plagiarism_service,
     synonym_service,
 )
+from backend.app.services.llm_backends import LLMUnavailable
 
 router = APIRouter(tags=["assistant"])
 
@@ -34,6 +39,55 @@ async def readiness(payload: QuotesRequest) -> dict:
 async def coach(payload: CoachRequest) -> dict:
     """Rewrite, re-audit and repeat until the audit is clean or budget runs out."""
     return coach_service.coach(payload)
+
+
+@router.get("/deep/status")
+async def deep_status() -> dict:
+    """Whether a local generative model is configured, reachable and pulled."""
+    try:
+        return deep_service.status()
+    except LLMUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/deep/plan")
+async def deep_plan(payload: DeepPlanRequest) -> dict:
+    """Dry run: score each sentence and show which ones Deep Humanize would send."""
+    return deep_service.plan(payload.text, payload.threshold, payload.max_sentences)
+
+
+@router.post("/deep/rewrite")
+async def deep_rewrite(payload: DeepRequest) -> dict:
+    """Rewrite only the sentences that score as AI-like, using a local model."""
+    if not settings.llm_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Deep Humanize is switched off. Set HUMANISEAI_LLM_ENABLED=1 "
+                "and point HUMANISEAI_OLLAMA_URL at your local model server. "
+                "The deterministic modes work without it."
+            ),
+        )
+    mode = payload.mode.value
+    if payload.preset is not None:
+        preset = coach_service.TONE_PRESETS.get(payload.preset.value)
+        if preset is None:
+            raise HTTPException(status_code=400, detail="Unknown tone preset.")
+        mode = preset["mode"]
+    try:
+        return deep_service.deep_humanize(
+            payload.text,
+            mode=deep_service.resolve_mode(mode),
+            threshold=payload.threshold,
+            max_sentences=payload.max_sentences,
+            seed=payload.seed,
+            backend_name=payload.backend,
+            force_sentences=payload.sentences,
+        )
+    except LLMUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/plagiarism/check")

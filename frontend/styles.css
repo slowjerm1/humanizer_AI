@@ -264,3 +264,13 @@ ins { background: #dcfce7; color: #166534; text-decoration: none; padding: 1px 2
    become live once there is text to act on. */
 .doc-actions .btn[disabled], .doc-foot .btn[disabled], .selection-bar .btn[disabled] { opacity: .45; cursor: not-allowed; }
 #btn-editor-undo { font-variant-numeric: tabular-nums; }
+
+/* Deep Humanize: an opt-in switch. It stays visibly inert until the local model
+   server answers, so nobody clicks it expecting magic and gets an error. */
+.deep-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+  border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; background: #fff; cursor: pointer; }
+.deep-toggle input { margin: 0; }
+.deep-toggle.ready { border-color: #3b6fe0; background: #eef4ff; }
+.deep-toggle:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.deep-note { font-size: 12px; color: var(--muted); padding: 6px 16px 0; }
+.deep-note strong { color: #334155; }
