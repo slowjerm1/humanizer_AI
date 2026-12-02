@@ -115,6 +115,7 @@
           <textarea id="custom-instructions" rows="3" placeholder="e.g. no contractions, short sentences, simple language"></textarea>
           <label>Seed<input type="number" id="write-seed" value="42"></label>
           <button id="btn-transform" class="btn primary block">Transform text</button>
+          <button id="btn-compare-modes" class="btn block">Compare modes</button>
           <p class="hint">Modes are configuration profiles on one shared local engine.</p>
         </aside>
         <div class="editors">
@@ -134,6 +135,7 @@
             <div id="quality-summary" class="muted">Run a transformation to see checks.</div>
             <div id="quality-checks" class="checks"></div>
             <details><summary>Applied changes</summary><div id="changes-table"></div></details>
+            <div id="mode-comparison"></div>
           </div>
         </div>
       </div>
@@ -151,7 +153,8 @@
         </div>
         <div class="panel">
           <div class="panel-head"><h2>Detection report</h2>
-            <button id="btn-report" class="btn small" disabled>Open full report</button></div>
+            <div><button id="btn-report" class="btn small" disabled>Open full report</button>
+            <button id="btn-report-pdf" class="btn small" disabled>PDF</button></div></div>
           <div id="detect-empty" class="empty">No analysis yet.</div>
           <div id="detect-result" hidden>
             <div class="score-line"><span id="detect-score" class="score"></span>
@@ -201,9 +204,10 @@
     <section id="page-documents" class="page">
       <div class="panel">
         <div class="panel-head"><h2>Document Studio</h2>
-          <label class="btn primary small">Upload document<input type="file" id="document-file" hidden accept=".txt,.md,.docx,.pdf"></label>
+          <div><label class="check"><input type="checkbox" id="document-ocr"> Use OCR</label>
+          <label class="btn primary small">Upload documents<input type="file" id="document-file" hidden multiple accept=".txt,.md,.docx,.pdf"></label></div>
         </div>
-        <p class="hint">Supported: TXT, Markdown, DOCX and PDFs with extractable text. Scanned PDFs need OCR (not enabled).</p>
+        <p class="hint">Supported: TXT, Markdown, DOCX and PDFs with extractable text. Select several files for batch extraction. Scanned PDFs need optional local Tesseract OCR.</p>
         <div id="documents-table"></div>
       </div>
       <div class="panel" id="document-viewer" hidden>

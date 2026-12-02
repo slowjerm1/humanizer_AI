@@ -18,10 +18,10 @@ def _text_path(document_id: str) -> Path:
     return settings.storage_dir / "documents" / f"{document_id}.txt"
 
 
-def upload(data: bytes, filename: str, mime: str | None = None) -> dict:
+def upload(data: bytes, filename: str, mime: str | None = None, ocr: bool = False) -> dict:
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise ValueError(f"File exceeds the {settings.max_upload_mb} MB upload limit")
-    extracted = extract_document(data, filename)
+    extracted = extract_document(data, filename, ocr=ocr)
     document_id = db.new_id("doc_")
     path = _text_path(document_id)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,6 +60,33 @@ def get_document(document_id: str) -> dict | None:
         for section in segment_document(text)
     ]
     return row
+
+
+def batch_upload(
+    files: list[tuple[bytes, str, str | None]],
+    operation: str = "extract",
+    config: WritingConfig | None = None,
+    ocr: bool = False,
+) -> list[dict]:
+    """Process several documents independently, isolating per-file errors."""
+    results: list[dict] = []
+    for data, filename, mime in files:
+        try:
+            document = upload(data, filename, mime, ocr=ocr)
+            item = {
+                "filename": filename,
+                "status": "ok",
+                "document_id": document["id"],
+                "word_count": document["word_count"],
+            }
+            if operation == "rewrite":
+                rewritten = rewrite_document(document["id"], config)
+                item["text"] = rewritten["text"]
+                item["sections_processed"] = rewritten["sections_processed"]
+            results.append(item)
+        except Exception as exc:  # noqa: BLE001 - batch isolation is intentional
+            results.append({"filename": filename, "status": "error", "error": str(exc)})
+    return results
 
 
 def list_documents(limit: int = 50, offset: int = 0) -> list[dict]:

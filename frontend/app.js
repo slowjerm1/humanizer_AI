@@ -124,6 +124,7 @@ async function detect() {
     $("#detect-empty").hidden = true;
     $("#detect-result").hidden = false;
     $("#btn-report").disabled = false;
+    $("#btn-report-pdf").disabled = false;
     const scoreClass = report.score >= 70 ? "ai" : report.score >= 45 ? "mixed" : "human";
     $("#detect-score").className = `score ${scoreClass}`;
     $("#detect-score").textContent = `${report.score.toFixed(0)}%`;
@@ -337,6 +338,22 @@ $("#btn-download").addEventListener("click", () => {
 $("#btn-report").addEventListener("click", () => {
   if (currentReport) window.open(`${API}/detect/report/${currentReport.report_id}/html`, "_blank");
 });
+$("#btn-report-pdf").addEventListener("click", () => {
+  if (currentReport) window.open(`${API}/detect/report/${currentReport.report_id}/pdf`, "_blank");
+});
+$("#btn-compare-modes").addEventListener("click", async () => {
+  const text = $("#write-input").value;
+  if (!text.trim()) return toast("Enter some text first.");
+  $("#btn-compare-modes").disabled = true;
+  try {
+    const result = await api("/evaluate/writing", { method: "POST", body: { text } });
+    $("#mode-comparison").innerHTML = `<h3>Mode comparison</h3>
+      <table><thead><tr><th>Mode</th><th>Words</th><th>Avg sentence</th><th>Readability</th><th>AI phrases</th><th>Warnings</th></tr></thead><tbody>${
+        result.modes.map((mode) => `<tr><td>${esc(mode.mode)}</td><td>${mode.metrics.word_count}</td><td>${mode.metrics.avg_sentence_length}</td><td>${mode.metrics.flesch_reading_ease}</td><td>${mode.metrics.ai_phrase_density}</td><td>${mode.quality.warnings}</td></tr>`).join("")}</tbody></table>
+      <p class="hint">${esc(result.note)}</p>`;
+  } catch (error) { toast(error.message); }
+  finally { $("#btn-compare-modes").disabled = false; }
+});
 $("#btn-sample").addEventListener("click", () => {
   $("#detect-input").value = "It is important to note that the framework plays a crucial role in the evolving landscape of data-driven decision making. Furthermore, the implementation demonstrates a comprehensive approach to leakage-safe preprocessing, class-sensitive evaluation and runtime input validation. Moreover, the results indicate that the proposed methodology is highly effective across a wide range of scenarios. In conclusion, this study underscores the significance of robust and reproducible machine learning systems.";
 });
@@ -344,13 +361,24 @@ $("#write-input").addEventListener("input", () => {
   $("#input-count").textContent = `${$("#write-input").value.split(/\s+/).filter(Boolean).length} words`;
 });
 $("#document-file").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
+  const files = [...event.target.files];
+  if (!files.length) return;
   const form = new FormData();
-  form.append("file", file);
+  const useOcr = $("#document-ocr").checked;
   try {
-    await api("/documents/upload", { method: "POST", body: form });
-    toast("Document uploaded.");
+    if (files.length > 1) {
+      files.forEach((file) => form.append("files", file));
+      form.append("operation", "extract");
+      form.append("ocr", useOcr ? "true" : "false");
+      const result = await api("/documents/batch", { method: "POST", body: form });
+      const failed = result.results.filter((item) => item.status === "error").length;
+      toast(`Batch processed ${result.results.length} file(s); ${failed} failed.`);
+    } else {
+      form.append("file", files[0]);
+      form.append("ocr", useOcr ? "true" : "false");
+      await api("/documents/upload", { method: "POST", body: form });
+      toast("Document uploaded.");
+    }
     loadDocuments();
   } catch (error) { toast(error.message); }
   event.target.value = "";

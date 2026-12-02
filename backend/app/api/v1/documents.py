@@ -2,22 +2,49 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
-from ai_engine.config import WritingConfig
+from ai_engine.config import WritingConfig, WritingMode
 from backend.app.services import document_service
 
 router = APIRouter(tags=["documents"])
 
 
 @router.post("/documents/upload")
-async def upload_document(file: UploadFile = File(...)) -> dict:
+async def upload_document(
+    file: UploadFile = File(...), ocr: bool = Form(False)
+) -> dict:
     data = await file.read()
     try:
-        return document_service.upload(data, file.filename or "document.txt", file.content_type)
+        return document_service.upload(
+            data, file.filename or "document.txt", file.content_type, ocr=ocr
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/documents/batch")
+async def batch_documents(
+    files: list[UploadFile] = File(...),
+    operation: str = Form("extract"),
+    mode: str = Form("human_written"),
+    ocr: bool = Form(False),
+) -> dict:
+    if operation not in {"extract", "rewrite"}:
+        raise HTTPException(status_code=400, detail="operation must be extract or rewrite")
+    try:
+        config = WritingConfig(mode=WritingMode(mode))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    payload = [
+        (await file.read(), file.filename or "document.txt", file.content_type)
+        for file in files
+    ]
+    return {
+        "operation": operation,
+        "results": document_service.batch_upload(payload, operation, config, ocr=ocr),
+    }
 
 
 @router.get("/documents")
