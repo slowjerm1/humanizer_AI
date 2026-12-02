@@ -351,6 +351,8 @@ docs/                  Architecture and data documentation
 ```bash
 pytest
 ruff check ai_engine detection_engine document_processing backend tests training
+node --check frontend/app.js
+node --check frontend/editor.js
 ```
 
 The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, **mode distinctness (every mode must produce different output)**, register vocabulary, inflection and article agreement, marker de-duplication, blocklisted learned pairs, and the full HTTP API, the readiness audit, the rewrite-and-verify coach, local originality matching with excerpt fidelity, quote detection, continuation scaffolds, hyphenated-word integrity, serial-list split safety and stacked-marker cleanup.
