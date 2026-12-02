@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from ai_engine.adapters.ollama import OllamaAdapter, ollama_available
+from ai_engine.adapters.ollama import OllamaAdapter
 from ai_engine.engine import WritingEngine, build_engine
 from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
