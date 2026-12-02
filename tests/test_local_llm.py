@@ -1,7 +1,10 @@
 """Regression tests for the privacy-first local writing adapter."""
 
+import re
+
 import pytest
 
+from ai_engine.adapters import ollama as ollama_module
 from ai_engine.adapters.ollama import (
     OllamaAdapter,
     _build_prompt,
@@ -88,3 +91,33 @@ def test_prompt_treats_source_as_untrusted_and_requests_only_revision():
 def test_remote_host_cannot_be_used_for_inference():
     with pytest.raises(ValueError, match="loopback"):
         OllamaAdapter(host="https://api.ollama.example")
+
+
+
+def test_adapter_runs_local_model_and_restores_protected_spans(monkeypatch):
+    monkeypatch.setattr(ollama_module, "_list_models", lambda host: ["test-model"])
+
+    def fake_chat(host, model, messages, options=None):
+        prompt = messages[0]["content"]
+        tokens = re.findall(r"HUMANISEAIKEEP\d{5}TOKEN", prompt)
+        assert host == "http://127.0.0.1:11434"
+        assert model == "test-model"
+        assert len(tokens) == 1
+        return f"The result increased by {tokens[0]}."
+
+    monkeypatch.setattr(ollama_module, "_chat", fake_chat)
+    adapter = OllamaAdapter(model="test-model")
+    source = "result increased by 12.5%."
+    result = adapter.process(source, WritingConfig(mode=WritingMode.ACADEMIC))
+
+    assert result.text == "The result increased by 12.5%."
+    assert result.warnings
+    assert result.changes[0].transform == "ollama_local_rewrite"
+
+
+def test_adapter_refuses_model_not_installed(monkeypatch):
+    monkeypatch.setattr(ollama_module, "_list_models", lambda host: [])
+    adapter = OllamaAdapter(model="missing-model")
+
+    with pytest.raises(RuntimeError, match="not installed"):
+        adapter.process("A short draft.", WritingConfig())
