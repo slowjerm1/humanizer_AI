@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.v1 import (
+    assistant,
     comparison,
     config,
     detection,
@@ -89,6 +90,7 @@ for router in (
     history.router,
     models.router,
     system.router,
+    assistant.router,
 ):
     app.include_router(router, prefix=settings.api_prefix)
 

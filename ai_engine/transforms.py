@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from ai_engine.textutils import (
     WORD_RE,
     Span,
+    _comma_conjunction_index,
+    _has_independent_clause,
     is_probable_proper_noun,
     normalize_spacing,
     preserve_case,
@@ -247,6 +249,43 @@ class WordinessReduction(Transform):
         return TransformResult(normalize_spacing(replace_spans(text, replacements)), changes)
 
 
+class MarkerCleanup(Transform):
+    """Collapse stacked sentence openers such as "Plus, especially, mitigation".
+
+    Stacking happens when a phrase map rewrites the source marker and a later
+    vocabulary pass rewrites the replacement. One opener per sentence is enough;
+    the second is dropped deterministically.
+    """
+
+    name = "marker_cleanup"
+    MARKERS = (
+        "also", "plus", "moreover", "furthermore", "in addition", "notably",
+        "especially", "still", "even so", "that said", "however", "so", "thus",
+        "therefore", "consequently", "keep in mind", "the point is", "it is notable",
+    )
+
+    def __init__(self) -> None:
+        super().__init__(1.0)
+        pattern = "|".join(re.escape(marker) for marker in sorted(self.MARKERS, key=len, reverse=True))
+        self.regex = re.compile(
+            rf"(?i)(^|[.!?]\s+)({pattern}),\s+({pattern}),\s+", re.MULTILINE
+        )
+
+    def apply(self, text: str, rng: random.Random) -> TransformResult:
+        changes: list[Change] = []
+        previous = None
+        current = text
+        while previous != current:
+            previous = current
+
+            def _replace(match: re.Match[str]) -> str:
+                _record(changes, self.name, match.group(0).strip(), match.group(2) + ",")
+                return f"{match.group(1)}{match.group(2)}, "
+
+            current = self.regex.sub(_replace, current)
+        return TransformResult(current, changes)
+
+
 class ArticleAgreement(Transform):
     """Fix "a/an" and a/an agreement after a word is substituted.
 
@@ -416,6 +455,39 @@ class SentenceSplit(Transform):
         super().__init__(rate)
         self.min_words = min_words
 
+    # A serial list ("ecosystems, economies, public health, and the daily lives")
+    # must not be cut at its final ", and": that yields a fragment.
+    def _in_serial_list(self, sentence: str, index: int) -> bool:
+        """True when the split point sits inside a comma-separated list.
+
+        "ecosystems, economies, public health, and the daily lives" is one noun
+        phrase: cutting before "the daily lives" leaves a fragment. Only split at
+        ", and" when a genuine subject + verb follows it.
+        """
+        # The split index points at the comma itself (", and ...").
+        if sentence[index:index + 1] != ",":
+            return False
+        # Split only when a genuine subject + verb follows the conjunction.
+        if _comma_conjunction_index(sentence) == index:
+            return False
+        return not _has_independent_clause(sentence, index)
+
+    def _has_clause(self, text: str) -> bool:
+        tokens = text.split()
+        if len(tokens) < 4:
+            return False
+        verbs = {
+            "is", "are", "was", "were", "has", "have", "had", "can", "could", "will",
+            "would", "should", "may", "might", "must", "do", "does", "did", "play",
+            "plays", "affect", "affects", "make", "makes", "provide", "provides",
+            "include", "includes", "shows", "show", "remains", "remain", "leads",
+            "lead", "helps", "help", "requires", "require", "means", "mean",
+        }
+        lowered = {token.strip(",.;:").lower() for token in tokens}
+        if lowered & verbs:
+            return True
+        return any(token.strip(",.;:").lower().endswith(("ed", "es", "s")) for token in tokens[1:])
+
     def _split_point(self, sentence: str) -> int | None:
         best: int | None = None
         best_distance = float("inf")
@@ -428,6 +500,13 @@ class SentenceSplit(Transform):
                     break
                 left_words = len(sentence[:index].split())
                 right_words = len(sentence[index + len(delimiter):].split())
+                right_text = sentence[index + len(delimiter):].strip()
+                if self._in_serial_list(sentence, index):
+                    start = index + 1
+                    continue
+                if not self._has_clause(right_text):
+                    start = index + 1
+                    continue
                 if left_words >= 5 and right_words >= 4:
                     distance = abs(index - midpoint)
                     if distance < best_distance:

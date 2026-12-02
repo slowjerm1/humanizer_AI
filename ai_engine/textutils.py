@@ -11,7 +11,9 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
-WORD_RE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)?")
+# Hyphens and apostrophes join a word, so "long-term" and "Earth's" stay whole.
+# Splitting them produced "long-word" from a "term" -> "word" substitution.
+WORD_RE = re.compile(r"[A-Za-z]+(?:['’\-][A-Za-z]+)*")
 TOKEN_RE = re.compile(r"\s+|[^\W\d_]+(?:['’][^\W\d_]+)?|\d+(?:[.,]\d+)*|[^\w\s]", re.UNICODE)
 SENTENCE_END = {".", "!", "?"}
 # A sentence-start test only needs to see the last few characters, so the
@@ -49,6 +51,66 @@ def words(text: str) -> list[str]:
 def tokenize(text: str) -> list[str]:
     """Tokenise into words, numbers, punctuation and whitespace tokens."""
     return [m.group() for m in TOKEN_RE.finditer(text)]
+
+
+_COMMA_AND_RE = re.compile(r",\s+(?:and|but|or)\s+", re.IGNORECASE)
+CLAUSE_VERBS = (
+    "is|are|was|were|has|have|had|can|could|will|would|should|may|might|must|"
+    "do|does|did|remains?|continues?|plays?|comes?|makes?|leads?|means?|"
+    "requires?|includes?|shows?|provides?|affects?|gives?|takes?|gets?"
+)
+CLAUSE_VERBS = CLAUSE_VERBS.split("|")
+ELLIPSIS_STARTERS = re.compile(
+    r"^(?:the|a|an|this|that|these|those|its|their|his|her|our|your|my|some|many|most)\b",
+    re.IGNORECASE,
+)
+
+
+def _comma_conjunction_index(sentence: str) -> int | None:
+    """Position of the last ", and" whose right side has its own subject+verb."""
+    match = None
+    for candidate in _COMMA_AND_RE.finditer(sentence):
+        right = sentence[candidate.end():].strip()
+        tokens = right.split()
+        if len(tokens) < 4:
+            continue
+        # A real clause starts with a subject and contains a verb.
+        if not tokens[0][:1].isalpha():
+            continue
+        clause = re.search(
+            r"\b(?:" + "|".join(CLAUSE_VERBS) + r")\b",
+            right,
+            re.IGNORECASE,
+        )
+        # Ellipsis is common in list tails ("... and the daily lives of
+        # communities across the world."), where the verb is shared with the
+        # main clause. Without its own verb, the tail is still a fragment.
+        if clause and not ELLIPSIS_STARTERS.match(right):
+            match = candidate
+    return match.start() if match else None
+
+
+def _has_independent_clause(sentence: str, index: int) -> bool:
+    """Decide whether the text after a ", and" split point can stand alone.
+
+    A list tail such as "and the daily lives of communities" shares its verb with
+    the main clause and cannot stand alone, while "and the committee reviewed
+    every figure" can. The test is a small, documented verb check — not a parser.
+    """
+    after = sentence[index:]
+    match = re.match(r"\s*,\s*(?:and|but|or)\s+", after, re.IGNORECASE)
+    if not match:
+        return True
+    right = after[match.end():].strip()
+    if len(right.split()) < 4:
+        return False
+    return bool(
+        re.search(
+            r"\b(?:" + "|".join(CLAUSE_VERBS) + r")\b",
+            right,
+            re.IGNORECASE,
+        )
+    )
 
 
 def sentence_spans(text: str) -> list[Span]:

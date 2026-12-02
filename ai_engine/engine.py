@@ -22,6 +22,7 @@ from ai_engine.transforms import (
     ContextExpansion,
     Contraction,
     LexicalSubstitution,
+    MarkerCleanup,
     ParagraphInsertion,
     PhraseSubstitution,
     SentenceMerge,
@@ -241,7 +242,9 @@ class WritingEngine:
             transforms.append(ContextExpansion(rates["expand"]))
         if rates["paragraph"] > 0 and not config.preserve_structure:
             transforms.append(ParagraphInsertion(rates["paragraph"]))
-        # Runs last: substitutions can change the article a word needs.
+        # Runs last: substitutions can leave stacked openers and can change the
+        # article a word needs ("a issue" -> "an issue").
+        transforms.append(MarkerCleanup())
         transforms.append(ArticleAgreement())
         return transforms
 
