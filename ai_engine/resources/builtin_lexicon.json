@@ -1,260 +1,3470 @@
 {
- "additionally": {
-  "also": 8
- },
- "affluent": {
-  "rich": 5
- },
- "approximately": {
-  "about": 10
- },
- "assist": {
-  "help": 7
- },
- "assistance": {
-  "help": 7
- },
- "attempt": {
-  "try": 6
- },
- "attempted": {
-  "tried": 6
- },
- "attempts": {
-  "tries": 6
- },
- "cease": {
-  "stop": 6
- },
- "ceases": {
-  "stops": 5
- },
- "commence": {
-  "start": 6
- },
- "commences": {
-  "starts": 6
- },
- "concerning": {
-  "about": 5
- },
- "construct": {
-  "build": 6
- },
- "constructed": {
-  "built": 7
- },
- "constructs": {
-  "builds": 6
- },
- "deceased": {
-  "dead": 5
- },
- "demonstrate": {
-  "show": 7
- },
- "demonstrated": {
-  "showed": 7
- },
- "demonstrates": {
-  "shows": 7
- },
- "discovered": {
-  "found": 8
- },
- "district": {
-  "area": 5
- },
- "endeavor": {
-  "try": 5
- },
- "endeavour": {
-  "try": 5
- },
- "establish": {
-  "create": 5
- },
- "established": {
-  "created": 7
- },
- "facilitate": {
-  "help": 7
- },
- "facilitates": {
-  "helps": 7
- },
- "following": {
-  "after": 5
- },
- "frequently": {
-  "often": 7
- },
- "furthermore": {
-  "also": 8
- },
- "hence": {
-  "so": 6
- },
- "impoverished": {
-  "poor": 5
- },
- "individuals": {
-  "people": 9
- },
- "infrequently": {
-  "rarely": 5
- },
- "initiate": {
-  "start": 6
- },
- "initiated": {
-  "started": 6
- },
- "insufficient": {
-  "not enough": 5
- },
- "located": {
-  "found": 5
- },
- "locates": {
-  "finds": 5
- },
- "location": {
-  "place": 5
- },
- "medication": {
-  "medicine": 5
- },
- "moreover": {
-  "also": 8
- },
- "nevertheless": {
-  "still": 6
- },
- "nonetheless": {
-  "still": 6
- },
- "numerous": {
-  "many": 10
- },
- "numerously": {
-  "many": 5
- },
- "obtain": {
-  "get": 8
- },
- "obtained": {
-  "got": 8
- },
- "obtains": {
-  "gets": 8
- },
- "offspring": {
-  "children": 5
- },
- "physician": {
-  "doctor": 7
- },
- "previously": {
-  "before": 5
- },
- "prior": {
-  "before": 6
- },
- "prioritize": {
-  "focus on": 4
- },
- "produce": {
-  "make": 5
- },
- "produced": {
-  "made": 7
- },
- "produces": {
-  "makes": 5
- },
- "purchase": {
-  "buy": 8
- },
- "purchased": {
-  "bought": 8
- },
- "rapidly": {
-  "quickly": 5
- },
- "regarding": {
-  "about": 6
- },
- "region": {
-  "area": 6
- },
- "relocate": {
-  "move": 5
- },
- "relocated": {
-  "moved": 7
- },
- "renowned": {
-  "famous": 6
- },
- "require": {
-  "need": 7
- },
- "required": {
-  "needed": 7
- },
- "requirement": {
-  "need": 5
- },
- "requires": {
-  "needs": 7
- },
- "reside": {
-  "live": 5
- },
- "resided": {
-  "lived": 5
- },
- "residence": {
-  "home": 5
- },
- "spouse": {
-  "partner": 5
- },
- "subsequent": {
-  "later": 6
- },
- "sufficient": {
-  "enough": 7
- },
- "terminate": {
-  "end": 6
- },
- "termination": {
-  "end": 5
- },
- "therefore": {
-  "so": 7
- },
- "thus": {
-  "so": 7
- },
- "utilise": {
-  "use": 8
- },
- "utilize": {
-  "use": 10
- },
- "utilized": {
-  "used": 10
- },
- "utilizes": {
-  "uses": 10
- },
- "utilizing": {
-  "using": 10
- },
- "vendor": {
-  "seller": 5
- }
+"abated": {
+"stopped": 3
+},
+"abducted": {
+"kidnapped": 3
+},
+"abolition": {
+"end": 3
+},
+"abundant": {
+"plentiful": 3
+},
+"academy": {
+"acadamy": 3
+},
+"accommodations": {
+"accomodations": 3
+},
+"account": {
+"story": 3
+},
+"accounts": {
+"cases": 3
+},
+"achieve": {
+"have": 3
+},
+"achieved": {
+"reached": 3
+},
+"acquire": {
+"get": 3
+},
+"acquired": {
+"bought": 3
+},
+"across": {
+"around": 3
+},
+"adapted": {
+"made": 3
+},
+"additional": {
+"more": 3
+},
+"additionally": {
+"also": 8
+},
+"adhere": {
+"stick": 3
+},
+"adjacent": {
+"next": 3
+},
+"adjusting": {
+"changing": 3
+},
+"administered": {
+"governed": 3
+},
+"administration": {
+"government": 3
+},
+"administrative": {
+"admin": 3
+},
+"administrators": {
+"leaders": 3
+},
+"adopted": {
+"used": 3
+},
+"adoption": {
+"use": 3
+},
+"advance": {
+"move": 3
+},
+"advanced": {
+"went": 3
+},
+"advantage": {
+"benefit": 3
+},
+"advent": {
+"invention": 3
+},
+"adversaries": {
+"enemies": 3
+},
+"adverse": {
+"bad": 3
+},
+"advocates": {
+"recommends": 3
+},
+"affluent": {
+"rich": 5
+},
+"aggregate": {
+"total": 3
+},
+"agricultural": {
+"farm": 3
+},
+"agriculture": {
+"farming": 3
+},
+"aided": {
+"helped": 3
+},
+"aircraft": {
+"jets": 3
+},
+"akin": {
+"similar": 3
+},
+"alleged": {
+"claimed": 3
+},
+"allocated": {
+"sent": 3
+},
+"along": {
+"near": 3
+},
+"alongside": {
+"with": 3
+},
+"altered": {
+"changed": 3
+},
+"alternate": {
+"different": 3
+},
+"alternative": {
+"different": 3
+},
+"although": {
+"however": 3
+},
+"amalgamated": {
+"united": 3
+},
+"ameliorated": {
+"improved": 3
+},
+"amongst": {
+"and": 3
+},
+"analogous": {
+"similar": 3
+},
+"ancien": {
+"ancient": 3
+},
+"ancient": {
+"old": 3
+},
+"ankle": {
+"bottom": 3
+},
+"announced": {
+"said": 3
+},
+"annually": {
+"yearly": 3
+},
+"anonymous": {
+"unnamed": 3
+},
+"another": {
+"one": 3
+},
+"antagonistic": {
+"bad": 3
+},
+"anticipated": {
+"expected": 3
+},
+"appear": {
+"seem": 3
+},
+"appearance": {
+"look": 3
+},
+"appeared": {
+"was": 3
+},
+"appears": {
+"seems": 3
+},
+"applied": {
+"used": 3
+},
+"appointed": {
+"made": 3
+},
+"apprehended": {
+"arrested": 3
+},
+"approached": {
+"reached": 3
+},
+"approaches": {
+"side": 3
+},
+"appropriate": {
+"right": 3
+},
+"approximately": {
+"about": 10
+},
+"architect": {
+"designer": 3
+},
+"architecture": {
+"style": 3
+},
+"area": {
+"areas": 3
+},
+"arid": {
+"dry": 3
+},
+"arises": {
+"happens": 3
+},
+"aroma": {
+"scent": 3
+},
+"around": {
+"about": 3
+},
+"arrive": {
+"arrived": 3
+},
+"ascendant": {
+"rise": 3
+},
+"ascended": {
+"took": 3
+},
+"aspects": {
+"parts": 3
+},
+"assassinated": {
+"killed": 3
+},
+"assigned": {
+"given": 3
+},
+"assist": {
+"help": 7
+},
+"assistance": {
+"help": 7
+},
+"assisted": {
+"helped": 3
+},
+"assists": {
+"helps": 3
+},
+"association": {
+"ties": 3
+},
+"asymmetric": {
+"uneven": 3
+},
+"asymmetrical": {
+"uneven": 3
+},
+"athletic": {
+"sports": 3
+},
+"attaching": {
+"attached": 3
+},
+"attain": {
+"reach": 3
+},
+"attained": {
+"reached": 3
+},
+"attaining": {
+"getting": 3
+},
+"attempt": {
+"try": 6
+},
+"attempted": {
+"tried": 6
+},
+"attempts": {
+"tries": 6
+},
+"attests": {
+"confirms": 3
+},
+"attractions": {
+"rides": 3
+},
+"attribute": {
+"say": 3
+},
+"audiences": {
+"viewers": 3
+},
+"australia": {
+"austrailia": 3
+},
+"australian": {
+"austrailian": 3
+},
+"author": {
+"writer": 3
+},
+"authoritative": {
+"expert": 3
+},
+"authority": {
+"power": 3
+},
+"authorship": {
+"author": 3
+},
+"automotive": {
+"car": 3
+},
+"avian": {
+"flying": 3
+},
+"avoid": {
+"prevent": 3
+},
+"awarded": {
+"given": 3
+},
+"backing": {
+"backup": 3
+},
+"barque": {
+"ship": 3
+},
+"based": {
+"located": 3
+},
+"bastion": {
+"fort": 3
+},
+"battle": {
+"fight": 3
+},
+"became": {
+"was": 3
+},
+"because": {
+"since": 3
+},
+"become": {
+"were": 3
+},
+"becoming": {
+"became": 3
+},
+"began": {
+"started": 3
+},
+"begin": {
+"start": 3
+},
+"beginning": {
+"start": 3
+},
+"begins": {
+"starts": 3
+},
+"begun": {
+"started": 3
+},
+"believed": {
+"thought": 3
+},
+"believes": {
+"thinks": 3
+},
+"beneath": {
+"under": 3
+},
+"bequeathed": {
+"gave": 3
+},
+"berceuse": {
+"lullaby": 3
+},
+"berths": {
+"spots": 3
+},
+"beverage": {
+"drink": 3
+},
+"beverages": {
+"drinks": 3
+},
+"beverly": {
+"beverley": 3
+},
+"bodies": {
+"groups": 3
+},
+"bolted": {
+"escaped": 3
+},
+"boot": {
+"start": 3
+},
+"bounced": {
+"came": 3
+},
+"boundary": {
+"edge": 3
+},
+"bounded": {
+"bordered": 3
+},
+"brawls": {
+"fights": 3
+},
+"bridge": {
+"bridges": 3
+},
+"brief": {
+"short": 3
+},
+"broadcast": {
+"played": 3
+},
+"broker": {
+"made": 3
+},
+"burn": {
+"burning": 3
+},
+"called": {
+"named": 3
+},
+"came": {
+"were": 3
+},
+"canonical": {
+"official": 3
+},
+"canton": {
+"subdivision": 3
+},
+"cardiac": {
+"heart": 3
+},
+"case": {
+"same": 3
+},
+"casualties": {
+"dead": 3
+},
+"catholic": {
+"catholics": 3
+},
+"caused": {
+"made": 3
+},
+"cease": {
+"stop": 6
+},
+"ceases": {
+"stops": 5
+},
+"celebrated": {
+"honored": 3
+},
+"cemented": {
+"ensured": 3
+},
+"cemetery": {
+"cemetary": 3
+},
+"center": {
+"middle": 3
+},
+"centers": {
+"areas": 3
+},
+"central": {
+"main": 3
+},
+"centre": {
+"center": 3
+},
+"certificated": {
+"certified": 3
+},
+"champion": {
+"champ": 3
+},
+"changing": {
+"different": 3
+},
+"character": {
+"tarantula": 3
+},
+"characteristics": {
+"features": 3
+},
+"characters": {
+"character": 3
+},
+"charismatic": {
+"lively": 3
+},
+"chef": {
+"chief": 3
+},
+"chief": {
+"head": 3
+},
+"choral": {
+"singing": 3
+},
+"chronicles": {
+"records": 3
+},
+"chronicling": {
+"recording": 3
+},
+"circa": {
+"around": 3
+},
+"cited": {
+"mentioned": 3
+},
+"citizens": {
+"people": 3
+},
+"city": {
+"town": 3
+},
+"claimed": {
+"said": 3
+},
+"classifying": {
+"compares": 3
+},
+"clearing": {
+"remove": 3
+},
+"clinched": {
+"secured": 3
+},
+"clinical": {
+"initial": 3
+},
+"close": {
+"end": 3
+},
+"clothed": {
+"covered": 3
+},
+"clothing": {
+"clothes": 3
+},
+"coercion": {
+"force": 3
+},
+"coined": {
+"made": 3
+},
+"collaborating": {
+"working": 3
+},
+"collapsed": {
+"fallen": 3
+},
+"colleague": {
+"coworker": 3
+},
+"collect": {
+"have": 3
+},
+"collections": {
+"books": 3
+},
+"coloration": {
+"color": 3
+},
+"combat": {
+"treat": 3
+},
+"combined": {
+"joined": 3
+},
+"command": {
+"charge": 3
+},
+"commanded": {
+"led": 3
+},
+"commemorate": {
+"honor": 3
+},
+"commence": {
+"start": 6
+},
+"commenced": {
+"started": 3
+},
+"commences": {
+"starts": 6
+},
+"commercial": {
+"business": 3
+},
+"commodity": {
+"product": 3
+},
+"commonly": {
+"often": 3
+},
+"commune": {
+"community": 3
+},
+"communicate": {
+"talk": 3
+},
+"compact": {
+"small": 3
+},
+"compendium": {
+"collection": 3
+},
+"competitor": {
+"player": 3
+},
+"complete": {
+"full": 3
+},
+"completed": {
+"finished": 3
+},
+"complications": {
+"issues": 3
+},
+"component": {
+"part": 3
+},
+"composed": {
+"made": 3
+},
+"composer": {
+"composers": 3
+},
+"composition": {
+"makeup": 3
+},
+"compositions": {
+"songs": 3
+},
+"comprise": {
+"are": 3
+},
+"comprises": {
+"includes": 3
+},
+"conceals": {
+"hides": 3
+},
+"conceived": {
+"thought": 3
+},
+"concentrated": {
+"mostly": 3
+},
+"concept": {
+"idea": 3
+},
+"concerned": {
+"worried": 3
+},
+"concerning": {
+"about": 5
+},
+"conclusion": {
+"end": 3
+},
+"conduct": {
+"have": 3
+},
+"conducted": {
+"done": 3
+},
+"conducting": {
+"holding": 3
+},
+"confirmed": {
+"said": 3
+},
+"confrontation": {
+"fight": 3
+},
+"congregants": {
+"members": 3
+},
+"congregate": {
+"gather": 3
+},
+"consecutive": {
+"straight": 3
+},
+"consensus": {
+"agreement": 3
+},
+"conservation": {
+"saving": 3
+},
+"conserve": {
+"save": 3
+},
+"considerable": {
+"large": 3
+},
+"considered": {
+"thought": 3
+},
+"constituency": {
+"voters": 3
+},
+"constituted": {
+"made": 3
+},
+"constrain": {
+"restrict": 3
+},
+"constraints": {
+"limits": 3
+},
+"construct": {
+"build": 6
+},
+"constructed": {
+"built": 7
+},
+"construction": {
+"building": 3
+},
+"constructs": {
+"builds": 6
+},
+"consume": {
+"eat": 3
+},
+"contain": {
+"have": 3
+},
+"contained": {
+"had": 3
+},
+"containing": {
+"with": 3
+},
+"contains": {
+"has": 3
+},
+"contaminated": {
+"infected": 3
+},
+"contemporary": {
+"modern": 3
+},
+"continued": {
+"kept": 3
+},
+"continuity": {
+"flow": 3
+},
+"contracted": {
+"caught": 3
+},
+"contributed": {
+"gave": 3
+},
+"convened": {
+"met": 3
+},
+"converts": {
+"changes": 3
+},
+"convey": {
+"send": 3
+},
+"convicts": {
+"prisoners": 3
+},
+"core": {
+"center": 3
+},
+"coronation": {
+"crowning": 3
+},
+"corresponded": {
+"talked": 3
+},
+"correspondence": {
+"letters": 3
+},
+"counterparts": {
+"coworkers": 3
+},
+"counting": {
+"count": 3
+},
+"county": {
+"counties": 3
+},
+"coupled": {
+"together": 3
+},
+"courtyard": {
+"yard": 3
+},
+"cover": {
+"main": 3
+},
+"covers": {
+"has": 3
+},
+"crafted": {
+"made": 3
+},
+"create": {
+"make": 3
+},
+"created": {
+"made": 3
+},
+"creates": {
+"makes": 3
+},
+"creating": {
+"making": 3
+},
+"crimson": {
+"red": 3
+},
+"criticised": {
+"criticized": 3
+},
+"cuisine": {
+"food": 3
+},
+"culminates": {
+"ends": 3
+},
+"culture": {
+"nouakchott": 3
+},
+"cultures": {
+"religions": 3
+},
+"current": {
+"currents": 3
+},
+"currently": {
+"now": 3
+},
+"darkly": {
+"dark": 3
+},
+"data": {
+"information": 3
+},
+"datum": {
+"information": 3
+},
+"debut": {
+"first": 3
+},
+"decaying": {
+"rotting": 3
+},
+"deceased": {
+"dead": 5
+},
+"decision": {
+"choice": 3
+},
+"dedicated": {
+"devoted": 3
+},
+"defeated": {
+"beat": 3
+},
+"defense": {
+"support": 3
+},
+"deflect": {
+"stop": 3
+},
+"degree": {
+"the": 3
+},
+"deity": {
+"god": 3
+},
+"demise": {
+"end": 3
+},
+"demolished": {
+"destroyed": 3
+},
+"demonstrate": {
+"show": 7
+},
+"demonstrated": {
+"showed": 7
+},
+"demonstrates": {
+"shows": 7
+},
+"denotes": {
+"indicates": 3
+},
+"department": {
+"section": 3
+},
+"depict": {
+"show": 3
+},
+"depicting": {
+"showing": 3
+},
+"depression": {
+"storm": 3
+},
+"derived": {
+"taken": 3
+},
+"derives": {
+"comes": 3
+},
+"describe": {
+"explain": 3
+},
+"described": {
+"defined": 3
+},
+"designated": {
+"named": 3
+},
+"designates": {
+"shows": 3
+},
+"designations": {
+"names": 3
+},
+"designed": {
+"made": 3
+},
+"desired": {
+"needed": 3
+},
+"despite": {
+"given": 3
+},
+"detachment": {
+"group": 3
+},
+"determining": {
+"choosing": 3
+},
+"devastated": {
+"destroyed": 3
+},
+"develop": {
+"make": 3
+},
+"developed": {
+"made": 3
+},
+"developers": {
+"creators": 3
+},
+"developing": {
+"developed": 3
+},
+"development": {
+"growth": 3
+},
+"diameter": {
+"size": 3
+},
+"differentiated": {
+"different": 3
+},
+"difficulties": {
+"problems": 3
+},
+"disapproval": {
+"dislike": 3
+},
+"disband": {
+"end": 3
+},
+"disclosure": {
+"announcement": 3
+},
+"discover": {
+"find": 3
+},
+"discovered": {
+"found": 8
+},
+"dislodge": {
+"remove": 3
+},
+"disparaging": {
+"negative": 3
+},
+"dispatched": {
+"sent": 3
+},
+"display": {
+"show": 3
+},
+"disputed": {
+"argued": 3
+},
+"disputes": {
+"arguments": 3
+},
+"dissertation": {
+"paper": 3
+},
+"dissolution": {
+"end": 3
+},
+"dissolve": {
+"end": 3
+},
+"distinction": {
+"difference": 3
+},
+"distinguish": {
+"differentiate": 3
+},
+"distinguishable": {
+"seen": 3
+},
+"distinguished": {
+"different": 3
+},
+"distributed": {
+"sent": 3
+},
+"distributes": {
+"sells": 3
+},
+"district": {
+"area": 5
+},
+"districts": {
+"areas": 3
+},
+"divided": {
+"split": 3
+},
+"division": {
+"divison": 3
+},
+"document": {
+"paper": 3
+},
+"documents": {
+"papers": 3
+},
+"domestic": {
+"home": 3
+},
+"dominant": {
+"powerful": 3
+},
+"double": {
+"two": 3
+},
+"drawing": {
+"pulling": 3
+},
+"dropped": {
+"had": 3
+},
+"earned": {
+"got": 3
+},
+"effective": {
+"useful": 3
+},
+"efficacy": {
+"effectiveness": 3
+},
+"effort": {
+"efforts": 3
+},
+"electric": {
+"electrical": 3
+},
+"element": {
+"part": 3
+},
+"elements": {
+"parts": 3
+},
+"elevated": {
+"raised": 3
+},
+"elevation": {
+"point": 3
+},
+"elevations": {
+"heights": 3
+},
+"eligible": {
+"allowed": 3
+},
+"eliminate": {
+"kill": 3
+},
+"eliminated": {
+"killed": 3
+},
+"embarked": {
+"went": 3
+},
+"emerged": {
+"came": 3
+},
+"emigrated": {
+"moved": 3
+},
+"employed": {
+"used": 3
+},
+"employs": {
+"uses": 3
+},
+"enabled": {
+"used": 3
+},
+"enclosed": {
+"surrounded": 3
+},
+"encloses": {
+"surrounds": 3
+},
+"encompassed": {
+"has": 3
+},
+"encompasses": {
+"has": 3
+},
+"endangered": {
+"threatened": 3
+},
+"endeavor": {
+"try": 5
+},
+"endeavour": {
+"try": 5
+},
+"ending": {
+"end": 3
+},
+"endosperms": {
+"seeds": 3
+},
+"enhance": {
+"better": 3
+},
+"enlargement": {
+"growth": 3
+},
+"ensemble": {
+"group": 3
+},
+"ensuring": {
+"ensure": 3
+},
+"entire": {
+"whole": 3
+},
+"entirely": {
+"completely": 3
+},
+"entitled": {
+"called": 3
+},
+"entrapped": {
+"caught": 3
+},
+"epidemic": {
+"outbreak": 3
+},
+"equilibrium": {
+"balance": 3
+},
+"equivalent": {
+"version": 3
+},
+"erected": {
+"built": 3
+},
+"especially": {
+"particularly": 3
+},
+"establish": {
+"create": 5
+},
+"established": {
+"created": 7
+},
+"establishing": {
+"established": 3
+},
+"establishment": {
+"creation": 3
+},
+"estimated": {
+"estimate": 3
+},
+"eternally": {
+"forever": 3
+},
+"evading": {
+"avoiding": 3
+},
+"eventually": {
+"later": 3
+},
+"evidence": {
+"proof": 3
+},
+"evolved": {
+"came": 3
+},
+"executed": {
+"killed": 3
+},
+"exhibited": {
+"showed": 3
+},
+"existence": {
+"living": 3
+},
+"expanded": {
+"went": 3
+},
+"expansion": {
+"growth": 3
+},
+"expelled": {
+"removed": 3
+},
+"experience": {
+"have": 3
+},
+"explained": {
+"explain": 3
+},
+"expressed": {
+"showed": 3
+},
+"extended": {
+"went": 3
+},
+"extends": {
+"increases": 3
+},
+"extensive": {
+"many": 3
+},
+"external": {
+"outside": 3
+},
+"extreme": {
+"most": 3
+},
+"extremely": {
+"very": 3
+},
+"facilitate": {
+"help": 7
+},
+"facilitates": {
+"helps": 7
+},
+"facilities": {
+"buildings": 3
+},
+"factions": {
+"groups": 3
+},
+"faltered": {
+"fell": 3
+},
+"fared": {
+"did": 3
+},
+"farming": {
+"farm": 3
+},
+"fashioned": {
+"made": 3
+},
+"fealty": {
+"loyalty": 3
+},
+"feature": {
+"have": 3
+},
+"featured": {
+"had": 3
+},
+"features": {
+"has": 3
+},
+"fellow": {
+"other": 3
+},
+"females": {
+"women": 3
+},
+"feud": {
+"fight": 3
+},
+"fewer": {
+"less": 3
+},
+"fictional": {
+"fake": 3
+},
+"fictitious": {
+"pretend": 3
+},
+"film": {
+"movie": 3
+},
+"filmed": {
+"shot": 3
+},
+"films": {
+"movies": 3
+},
+"final": {
+"last": 3
+},
+"finalized": {
+"final": 3
+},
+"finally": {
+"was": 3
+},
+"finished": {
+"done": 3
+},
+"fishers": {
+"fishermen": 3
+},
+"fixtures": {
+"games": 3
+},
+"flared": {
+"turned": 3
+},
+"flora": {
+"plants": 3
+},
+"flow": {
+"flows": 3
+},
+"fluctuated": {
+"shifted": 3
+},
+"fluctuations": {
+"changes": 3
+},
+"followed": {
+"was": 3
+},
+"following": {
+"after": 5
+},
+"form": {
+"type": 3
+},
+"formation": {
+"creation": 3
+},
+"formed": {
+"made": 3
+},
+"former": {
+"past": 3
+},
+"forms": {
+"makes": 3
+},
+"fortress": {
+"fort": 3
+},
+"found": {
+"discovered": 3
+},
+"foundation": {
+"company": 3
+},
+"founded": {
+"created": 3
+},
+"franchise": {
+"series": 3
+},
+"frequently": {
+"often": 7
+},
+"fresh": {
+"new": 3
+},
+"fringe": {
+"edge": 3
+},
+"frontman": {
+"leader": 3
+},
+"fundamental": {
+"basic": 3
+},
+"furious": {
+"strong": 3
+},
+"furthermore": {
+"also": 8
+},
+"game": {
+"animal": 3
+},
+"garrison": {
+"defend": 3
+},
+"generally": {
+"usually": 3
+},
+"generate": {
+"create": 3
+},
+"generated": {
+"created": 3
+},
+"generates": {
+"creates": 3
+},
+"genre": {
+"type": 3
+},
+"genuine": {
+"real": 3
+},
+"genus": {
+"group": 3
+},
+"gestas": {
+"gesta": 3
+},
+"give": {
+"let": 3
+},
+"globe": {
+"world": 3
+},
+"goaltender": {
+"goalie": 3
+},
+"gospel": {
+"gospels": 3
+},
+"gradually": {
+"slowly": 3
+},
+"grasp": {
+"control": 3
+},
+"gratification": {
+"pleasure": 3
+},
+"great": {
+"greatest": 3
+},
+"greatest": {
+"best": 3
+},
+"greatly": {
+"very": 3
+},
+"grey": {
+"gray": 3
+},
+"grossed": {
+"made": 3
+},
+"groupings": {
+"groups": 3
+},
+"groups": {
+"group": 3
+},
+"halted": {
+"stopped": 3
+},
+"harbour": {
+"harbor": 3
+},
+"having": {
+"gallaudet": 3
+},
+"head": {
+"leader": 3
+},
+"headed": {
+"led": 3
+},
+"heart": {
+"center": 3
+},
+"hearty": {
+"strong": 3
+},
+"height": {
+"point": 3
+},
+"held": {
+"believed": 3
+},
+"hence": {
+"so": 6
+},
+"highlights": {
+"shows": 3
+},
+"hindered": {
+"slowed": 3
+},
+"historical": {
+"historic": 3
+},
+"hold": {
+"become": 3
+},
+"holds": {
+"has": 3
+},
+"homogeneous": {
+"uniform": 3
+},
+"honour": {
+"honor": 3
+},
+"honours": {
+"honors": 3
+},
+"house": {
+"have": 3
+},
+"household": {
+"home": 3
+},
+"housemates": {
+"roommates": 3
+},
+"however": {
+"but": 3
+},
+"humorous": {
+"funny": 3
+},
+"hypothesized": {
+"possible": 3
+},
+"iero": {
+"lero": 3
+},
+"image": {
+"picture": 3
+},
+"images": {
+"pictures": 3
+},
+"impart": {
+"add": 3
+},
+"implies": {
+"means": 3
+},
+"importance": {
+"value": 3
+},
+"impoverished": {
+"poor": 5
+},
+"improved": {
+"better": 3
+},
+"improving": {
+"improve": 3
+},
+"inaugural": {
+"first": 3
+},
+"incarnation": {
+"version": 3
+},
+"include": {
+"are": 3
+},
+"included": {
+"were": 3
+},
+"includes": {
+"has": 3
+},
+"including": {
+"like": 3
+},
+"incoming": {
+"new": 3
+},
+"incorporates": {
+"uses": 3
+},
+"independent": {
+"indie": 3
+},
+"indicate": {
+"show": 3
+},
+"indicates": {
+"shows": 3
+},
+"indigenous": {
+"native": 3
+},
+"individual": {
+"person": 3
+},
+"individuals": {
+"people": 9
+},
+"induce": {
+"cause": 3
+},
+"inducted": {
+"accepted": 3
+},
+"industries": {
+"businesses": 3
+},
+"inert": {
+"inactive": 3
+},
+"inflicted": {
+"made": 3
+},
+"inflicting": {
+"inflicted": 3
+},
+"influential": {
+"powerful": 3
+},
+"infrequently": {
+"rarely": 5
+},
+"inhabitants": {
+"people": 3
+},
+"inhibit": {
+"slow": 3
+},
+"initial": {
+"first": 3
+},
+"initially": {
+"first": 3
+},
+"initiate": {
+"start": 6
+},
+"initiated": {
+"started": 6
+},
+"inscription": {
+"writing": 3
+},
+"installment": {
+"film": 3
+},
+"instituted": {
+"made": 3
+},
+"instyle": {
+"and": 3
+},
+"insufficient": {
+"not enough": 5
+},
+"integer": {
+"number": 3
+},
+"intend": {
+"are": 3
+},
+"intended": {
+"wanted": 3
+},
+"intense": {
+"powerful": 3
+},
+"interest": {
+"concern": 3
+},
+"interethnic": {
+"ethnic": 3
+},
+"interior": {
+"inside": 3
+},
+"interred": {
+"buried": 3
+},
+"interrupting": {
+"stopping": 3
+},
+"introduced": {
+"brought": 3
+},
+"introduces": {
+"introduced": 3
+},
+"introducing": {
+"bringing": 3
+},
+"intrusion": {
+"rock": 3
+},
+"inundated": {
+"flooded": 3
+},
+"invariably": {
+"always": 3
+},
+"invented": {
+"created": 3
+},
+"invited": {
+"asked": 3
+},
+"involves": {
+"includes": 3
+},
+"irregularly": {
+"oddly": 3
+},
+"issue": {
+"problem": 3
+},
+"issued": {
+"given": 3
+},
+"italianate": {
+"italian": 3
+},
+"jos": {
+"jose": 3
+},
+"known": {
+"know": 3
+},
+"labor": {
+"work": 3
+},
+"landed": {
+"got": 3
+},
+"larger": {
+"big": 3
+},
+"largest": {
+"biggest": 3
+},
+"latter": {
+"second": 3
+},
+"launched": {
+"started": 3
+},
+"launches": {
+"starts": 3
+},
+"laureate": {
+"prize": 3
+},
+"leading": {
+"first": 3
+},
+"leads": {
+"lead": 3
+},
+"learning": {
+"learn": 3
+},
+"legality": {
+"legal": 3
+},
+"leisure": {
+"fun": 3
+},
+"lengthens": {
+"increases": 3
+},
+"lengthy": {
+"long": 3
+},
+"lent": {
+"gave": 3
+},
+"lesser": {
+"smaller": 3
+},
+"leukaemia": {
+"leukemia": 3
+},
+"lewinsky": {
+"she": 3
+},
+"lie": {
+"are": 3
+},
+"lifespan": {
+"time": 3
+},
+"lifetime": {
+"life": 3
+},
+"link": {
+"web": 3
+},
+"listed": {
+"was": 3
+},
+"listing": {
+"list": 3
+},
+"lives": {
+"live": 3
+},
+"living": {
+"live": 3
+},
+"localities": {
+"places": 3
+},
+"located": {
+"found": 5
+},
+"locates": {
+"finds": 5
+},
+"location": {
+"place": 5
+},
+"lorry": {
+"truck": 3
+},
+"loses": {
+"lost": 3
+},
+"made": {
+"got": 3
+},
+"mainly": {
+"mostly": 3
+},
+"maintained": {
+"kept": 3
+},
+"maintains": {
+"has": 3
+},
+"major": {
+"big": 3
+},
+"males": {
+"men": 3
+},
+"malice": {
+"spite": 3
+},
+"maneuvers": {
+"moves": 3
+},
+"mannerisms": {
+"behavior": 3
+},
+"manufacturer": {
+"maker": 3
+},
+"manufactures": {
+"makes": 3
+},
+"manufacturing": {
+"making": 3
+},
+"marked": {
+"was": 3
+},
+"mass": {
+"large": 3
+},
+"massive": {
+"huge": 3
+},
+"matches": {
+"games": 3
+},
+"mathematics": {
+"math": 3
+},
+"maximum": {
+"high": 3
+},
+"may": {
+"can": 3
+},
+"meaning": {
+"means": 3
+},
+"meaningful": {
+"important": 3
+},
+"medication": {
+"medicine": 5
+},
+"medieval": {
+"old": 3
+},
+"member": {
+"members": 3
+},
+"members": {
+"member": 3
+},
+"mention": {
+"say": 3
+},
+"mentioned": {
+"said": 3
+},
+"merely": {
+"only": 3
+},
+"merged": {
+"combined": 3
+},
+"merging": {
+"combining": 3
+},
+"metalsmithing": {
+"metalsmiths": 3
+},
+"method": {
+"way": 3
+},
+"metres": {
+"meters": 3
+},
+"might": {
+"could": 3
+},
+"migr": {
+"immigrant": 3
+},
+"migrated": {
+"sent": 3
+},
+"miniature": {
+"small": 3
+},
+"minimal": {
+"few": 3
+},
+"misadventures": {
+"problems": 3
+},
+"mischievous": {
+"naughty": 3
+},
+"mitigated": {
+"reduced": 3
+},
+"moderate": {
+"some": 3
+},
+"modern": {
+"current": 3
+},
+"modernisation": {
+"modernization": 3
+},
+"modes": {
+"ways": 3
+},
+"modification": {
+"change": 3
+},
+"modified": {
+"changed": 3
+},
+"monitored": {
+"checked": 3
+},
+"moreover": {
+"also": 8
+},
+"mother": {
+"mom": 3
+},
+"mountainside": {
+"mountain": 3
+},
+"mouth": {
+"start": 3
+},
+"movie": {
+"film": 3
+},
+"much": {
+"most": 3
+},
+"multiple": {
+"many": 3
+},
+"municipalities": {
+"cities": 3
+},
+"municipality": {
+"city": 3
+},
+"mysterious": {
+"strange": 3
+},
+"name": {
+"names": 3
+},
+"nation": {
+"country": 3
+},
+"nations": {
+"countries": 3
+},
+"native": {
+"natural": 3
+},
+"natural": {
+"nature": 3
+},
+"nearby": {
+"close": 3
+},
+"nearly": {
+"almost": 3
+},
+"necessary": {
+"needed": 3
+},
+"negotiate": {
+"deal": 3
+},
+"negotiated": {
+"made": 3
+},
+"neighboring": {
+"close": 3
+},
+"netted": {
+"scored": 3
+},
+"never": {
+"not": 3
+},
+"nevertheless": {
+"still": 6
+},
+"next": {
+"following": 3
+},
+"nicknamed": {
+"called": 3
+},
+"nominated": {
+"named": 3
+},
+"nominations": {
+"times": 3
+},
+"non": {
+"not": 3
+},
+"nonetheless": {
+"still": 6
+},
+"normally": {
+"usually": 3
+},
+"north": {
+"northern": 3
+},
+"northern": {
+"north": 3
+},
+"northwards": {
+"north": 3
+},
+"northwestern": {
+"northwest": 3
+},
+"notable": {
+"good": 3
+},
+"notably": {
+"especially": 3
+},
+"notice": {
+"noticed": 3
+},
+"noticed": {
+"seen": 3
+},
+"notorious": {
+"famous": 3
+},
+"novel": {
+"book": 3
+},
+"novelist": {
+"writer": 3
+},
+"novels": {
+"books": 3
+},
+"numerical": {
+"number": 3
+},
+"numerously": {
+"many": 5
+},
+"observe": {
+"have": 3
+},
+"observed": {
+"seen": 3
+},
+"obtain": {
+"get": 8
+},
+"obtained": {
+"got": 8
+},
+"obtains": {
+"gets": 8
+},
+"occasionally": {
+"sometimes": 3
+},
+"occupied": {
+"used": 3
+},
+"occur": {
+"happen": 3
+},
+"occurred": {
+"happened": 3
+},
+"occurring": {
+"was": 3
+},
+"offered": {
+"given": 3
+},
+"offspring": {
+"children": 5
+},
+"oft": {
+"often": 3
+},
+"often": {
+"usually": 3
+},
+"one": {
+"someone": 3
+},
+"operated": {
+"went": 3
+},
+"opportunity": {
+"chance": 3
+},
+"opposing": {
+"different": 3
+},
+"opposite": {
+"with": 3
+},
+"organic": {
+"living": 3
+},
+"organisation": {
+"organization": 3
+},
+"organisms": {
+"beings": 3
+},
+"organization": {
+"group": 3
+},
+"organized": {
+"turned": 3
+},
+"original": {
+"first": 3
+},
+"originally": {
+"first": 3
+},
+"originated": {
+"came": 3
+},
+"originates": {
+"comes": 3
+},
+"origins": {
+"start": 3
+},
+"ornament": {
+"ornaments": 3
+},
+"outbreak": {
+"start": 3
+},
+"outlines": {
+"and": 3
+},
+"outlining": {
+"about": 3
+},
+"outside": {
+"out": 3
+},
+"outstanding": {
+"high": 3
+},
+"overcoming": {
+"beating": 3
+},
+"overlordship": {
+"rule": 3
+},
+"pale": {
+"light": 3
+},
+"palms": {
+"them": 3
+},
+"parallel": {
+"similarity": 3
+},
+"part": {
+"area": 3
+},
+"participating": {
+"being": 3
+},
+"particular": {
+"certain": 3
+},
+"particularly": {
+"especially": 3
+},
+"pass": {
+"make": 3
+},
+"passed": {
+"went": 3
+},
+"pedagogue": {
+"teacher": 3
+},
+"pejoratively": {
+"negatively": 3
+},
+"peninsula": {
+"piece": 3
+},
+"peoples": {
+"people": 3
+},
+"perceived": {
+"seen": 3
+},
+"performance": {
+"show": 3
+},
+"performed": {
+"played": 3
+},
+"performing": {
+"doing": 3
+},
+"performs": {
+"does": 3
+},
+"period": {
+"time": 3
+},
+"perished": {
+"died": 3
+},
+"permit": {
+"allow": 3
+},
+"persisted": {
+"remained": 3
+},
+"person": {
+"one": 3
+},
+"persons": {
+"people": 3
+},
+"pestilence": {
+"plague": 3
+},
+"pharmaceutical": {
+"drug": 3
+},
+"phases": {
+"parts": 3
+},
+"phenomenon": {
+"event": 3
+},
+"philarmonic": {
+"philharmonic": 3
+},
+"physician": {
+"doctor": 7
+},
+"pickpocket": {
+"thief": 3
+},
+"picturesque": {
+"beautiful": 3
+},
+"pioneered": {
+"created": 3
+},
+"pioneering": {
+"new": 3
+},
+"placed": {
+"put": 3
+},
+"played": {
+"performed": 3
+},
+"playing": {
+"played": 3
+},
+"please": {
+"then": 3
+},
+"plot": {
+"story": 3
+},
+"poor": {
+"bad": 3
+},
+"popularizing": {
+"making": 3
+},
+"population": {
+"people": 3
+},
+"populous": {
+"populated": 3
+},
+"portion": {
+"part": 3
+},
+"portions": {
+"parts": 3
+},
+"portrayed": {
+"played": 3
+},
+"possess": {
+"have": 3
+},
+"possession": {
+"ownership": 3
+},
+"post": {
+"position": 3
+},
+"potable": {
+"drinkable": 3
+},
+"potent": {
+"strong": 3
+},
+"powers": {
+"power": 3
+},
+"practical": {
+"useful": 3
+},
+"precipitation": {
+"rain": 3
+},
+"precise": {
+"exact": 3
+},
+"predominant": {
+"main": 3
+},
+"predominantly": {
+"mostly": 3
+},
+"premiered": {
+"aired": 3
+},
+"present": {
+"current": 3
+},
+"presuppose": {
+"require": 3
+},
+"prevalent": {
+"common": 3
+},
+"prevented": {
+"kept": 3
+},
+"previous": {
+"old": 3
+},
+"previously": {
+"before": 5
+},
+"primarily": {
+"mainly": 3
+},
+"primary": {
+"main": 3
+},
+"principal": {
+"main": 3
+},
+"prior": {
+"before": 6
+},
+"prioritize": {
+"focus on": 4
+},
+"probably": {
+"likely": 3
+},
+"processes": {
+"process": 3
+},
+"proclaimed": {
+"announced": 3
+},
+"produce": {
+"make": 5
+},
+"produced": {
+"made": 7
+},
+"produces": {
+"makes": 5
+},
+"product": {
+"drink": 3
+},
+"production": {
+"making": 3
+},
+"professional": {
+"pro": 3
+},
+"professorship": {
+"professor": 3
+},
+"proficiency": {
+"skill": 3
+},
+"profited": {
+"benefited": 3
+},
+"programme": {
+"program": 3
+},
+"prohibit": {
+"stop": 3
+},
+"prominence": {
+"fame": 3
+},
+"prominent": {
+"important": 3
+},
+"promoting": {
+"for": 3
+},
+"promotion": {
+"went": 3
+},
+"proper": {
+"good": 3
+},
+"proportion": {
+"amount": 3
+},
+"proposed": {
+"suggested": 3
+},
+"prospectors": {
+"people": 3
+},
+"prospects": {
+"idea": 3
+},
+"protector": {
+"defender": 3
+},
+"provide": {
+"give": 3
+},
+"provided": {
+"gave": 3
+},
+"provides": {
+"gives": 3
+},
+"province": {
+"region": 3
+},
+"provisional": {
+"temporary": 3
+},
+"provisions": {
+"supplies": 3
+},
+"publication": {
+"printing": 3
+},
+"published": {
+"printed": 3
+},
+"purchase": {
+"buy": 8
+},
+"purchased": {
+"bought": 8
+},
+"purposes": {
+"reasons": 3
+},
+"quintessential": {
+"classic": 3
+},
+"quite": {
+"very": 3
+},
+"rainfall": {
+"rain": 3
+},
+"raises": {
+"made": 3
+},
+"ranges": {
+"goes": 3
+},
+"rapidly": {
+"quickly": 5
+},
+"read": {
+"show": 3
+},
+"realises": {
+"realizes": 3
+},
+"reaping": {
+"giving": 3
+},
+"rear": {
+"back": 3
+},
+"reassigned": {
+"moved": 3
+},
+"receive": {
+"get": 3
+},
+"received": {
+"got": 3
+},
+"receives": {
+"gets": 3
+},
+"recipient": {
+"winner": 3
+},
+"recognized": {
+"known": 3
+},
+"recorded": {
+"found": 3
+},
+"reduced": {
+"smaller": 3
+},
+"referee": {
+"ref": 3
+},
+"reflects": {
+"shows": 3
+},
+"regarded": {
+"seen": 3
+},
+"regarding": {
+"about": 6
+},
+"regiments": {
+"divisions": 3
+},
+"region": {
+"area": 6
+},
+"regions": {
+"areas": 3
+},
+"reigned": {
+"ruled": 3
+},
+"reinforced": {
+"strengthened": 3
+},
+"relatively": {
+"and": 3
+},
+"relayed": {
+"sent": 3
+},
+"released": {
+"put": 3
+},
+"relocate": {
+"move": 5
+},
+"relocated": {
+"moved": 7
+},
+"relying": {
+"relies": 3
+},
+"remain": {
+"stay": 3
+},
+"remainder": {
+"rest": 3
+},
+"remained": {
+"stayed": 3
+},
+"remaining": {
+"last": 3
+},
+"remarkably": {
+"very": 3
+},
+"remnants": {
+"remains": 3
+},
+"renovating": {
+"renovate": 3
+},
+"renown": {
+"fame": 3
+},
+"renowned": {
+"famous": 6
+},
+"reorganized": {
+"changed": 3
+},
+"repair": {
+"fix": 3
+},
+"repeal": {
+"cancel": 3
+},
+"reported": {
+"said": 3
+},
+"represented": {
+"shown": 3
+},
+"represents": {
+"reflects": 3
+},
+"republic": {
+"country": 3
+},
+"reputed": {
+"known": 3
+},
+"requested": {
+"asked": 3
+},
+"require": {
+"need": 7
+},
+"required": {
+"needed": 7
+},
+"requirement": {
+"need": 5
+},
+"requires": {
+"needs": 7
+},
+"reside": {
+"live": 5
+},
+"resided": {
+"lived": 5
+},
+"residence": {
+"home": 5
+},
+"residences": {
+"homes": 3
+},
+"residents": {
+"people": 3
+},
+"residing": {
+"living": 3
+},
+"respond": {
+"react": 3
+},
+"result": {
+"outcome": 3
+},
+"retailed": {
+"sold": 3
+},
+"retained": {
+"kept": 3
+},
+"retains": {
+"keeps": 3
+},
+"retrieving": {
+"getting": 3
+},
+"reverse": {
+"undo": 3
+},
+"reverted": {
+"returned": 3
+},
+"right": {
+"colony": 3
+},
+"roads": {
+"road": 3
+},
+"roles": {
+"involvement": 3
+},
+"roll": {
+"move": 3
+},
+"roving": {
+"wandered": 3
+},
+"runs": {
+"goes": 3
+},
+"sanctioned": {
+"approved": 3
+},
+"sane": {
+"healthy": 3
+},
+"satellite": {
+"moon": 3
+},
+"scholarship": {
+"scholarships": 3
+},
+"school": {
+"schools": 3
+},
+"screenplay": {
+"script": 3
+},
+"seamen": {
+"sailors": 3
+},
+"secluded": {
+"private": 3
+},
+"section": {
+"part": 3
+},
+"sects": {
+"groups": 3
+},
+"seek": {
+"try": 3
+},
+"segment": {
+"piece": 3
+},
+"selected": {
+"chosen": 3
+},
+"sensations": {
+"feelings": 3
+},
+"sentence": {
+"punishment": 3
+},
+"series": {
+"show": 3
+},
+"serious": {
+"bad": 3
+},
+"sermon": {
+"speech": 3
+},
+"serves": {
+"works": 3
+},
+"serving": {
+"working": 3
+},
+"sets": {
+"starts": 3
+},
+"settled": {
+"lived": 3
+},
+"severe": {
+"bad": 3
+},
+"shortly": {
+"right": 3
+},
+"shot": {
+"filmed": 3
+},
+"shovel": {
+"dig": 3
+},
+"sign": {
+"signs": 3
+},
+"signalled": {
+"signaled": 3
+},
+"signals": {
+"cues": 3
+},
+"significantly": {
+"much": 3
+},
+"signs": {
+"signed": 3
+},
+"simply": {
+"just": 3
+},
+"since": {
+"because": 3
+},
+"single": {
+"song": 3
+},
+"site": {
+"place": 3
+},
+"sited": {
+"placed": 3
+},
+"situated": {
+"located": 3
+},
+"slaughtering": {
+"killing": 3
+},
+"slight": {
+"small": 3
+},
+"soaring": {
+"soar": 3
+},
+"sought": {
+"wanted": 3
+},
+"sources": {
+"source": 3
+},
+"southeastern": {
+"southeast": 3
+},
+"spalled": {
+"broken": 3
+},
+"spans": {
+"ranges": 3
+},
+"speakership": {
+"speaker": 3
+},
+"species": {
+"types": 3
+},
+"specified": {
+"listed": 3
+},
+"specify": {
+"use": 3
+},
+"spectating": {
+"watching": 3
+},
+"speeds": {
+"takes": 3
+},
+"spherical": {
+"round": 3
+},
+"sponsors": {
+"sponsor": 3
+},
+"spouse": {
+"partner": 5
+},
+"spreading": {
+"spread": 3
+},
+"stance": {
+"position": 3
+},
+"starred": {
+"acted": 3
+},
+"start": {
+"beginning": 3
+},
+"started": {
+"began": 3
+},
+"starting": {
+"beginning": 3
+},
+"starts": {
+"begins": 3
+},
+"stated": {
+"said": 3
+},
+"states": {
+"says": 3
+},
+"statuette": {
+"statue": 3
+},
+"status": {
+"again": 3
+},
+"statutes": {
+"laws": 3
+},
+"stayed": {
+"remained": 3
+},
+"stemmed": {
+"came": 3
+},
+"sthenurine": {
+"stenurine": 3
+},
+"still": {
+"also": 3
+},
+"story": {
+"tale": 3
+},
+"stringent": {
+"strict": 3
+},
+"strip": {
+"strips": 3
+},
+"striving": {
+"trying": 3
+},
+"structure": {
+"building": 3
+},
+"structures": {
+"buildings": 3
+},
+"studied": {
+"learned": 3
+},
+"style": {
+"type": 3
+},
+"subdivision": {
+"area": 3
+},
+"subjects": {
+"films": 3
+},
+"submerged": {
+"underwater": 3
+},
+"submitted": {
+"gave": 3
+},
+"subsequent": {
+"later": 6
+},
+"subsequently": {
+"later": 3
+},
+"subsisting": {
+"living": 3
+},
+"substantially": {
+"mostly": 3
+},
+"succeeded": {
+"replaced": 3
+},
+"suffered": {
+"had": 3
+},
+"sufficient": {
+"enough": 7
+},
+"suggested": {
+"thought": 3
+},
+"suggestion": {
+"idea": 3
+},
+"suggests": {
+"says": 3
+},
+"suite": {
+"set": 3
+},
+"summoned": {
+"called": 3
+},
+"superseded": {
+"replaced": 3
+},
+"suppressed": {
+"stopped": 3
+},
+"surname": {
+"name": 3
+},
+"surrenders": {
+"surrendered": 3
+},
+"suspend": {
+"stop": 3
+},
+"suspended": {
+"hanging": 3
+},
+"symbolises": {
+"represents": 3
+},
+"sympathizers": {
+"supporters": 3
+},
+"symptoms": {
+"signs": 3
+},
+"system": {
+"storm": 3
+},
+"take": {
+"find": 3
+},
+"term": {
+"word": 3
+},
+"termed": {
+"called": 3
+},
+"terminate": {
+"end": 6
+},
+"terminated": {
+"ended": 3
+},
+"termination": {
+"end": 5
+},
+"territories": {
+"regions": 3
+},
+"theorized": {
+"thought": 3
+},
+"thereafter": {
+"after": 3
+},
+"therefore": {
+"so": 7
+},
+"though": {
+"although": 3
+},
+"thought": {
+"believed": 3
+},
+"throughout": {
+"during": 3
+},
+"throw": {
+"have": 3
+},
+"thus": {
+"so": 7
+},
+"tier": {
+"level": 3
+},
+"timber": {
+"wood": 3
+},
+"tip": {
+"end": 3
+},
+"toddler": {
+"baby": 3
+},
+"together": {
+"along": 3
+},
+"tongues": {
+"languages": 3
+},
+"took": {
+"won": 3
+},
+"torment": {
+"pain": 3
+},
+"tossed": {
+"threw": 3
+},
+"tourists": {
+"visitors": 3
+},
+"towards": {
+"near": 3
+},
+"town": {
+"city": 3
+},
+"township": {
+"town": 3
+},
+"trace": {
+"get": 3
+},
+"traces": {
+"parts": 3
+},
+"tracked": {
+"went": 3
+},
+"traditionally": {
+"normally": 3
+},
+"traditions": {
+"customs": 3
+},
+"transactions": {
+"purchases": 3
+},
+"transferred": {
+"moved": 3
+},
+"transformed": {
+"changed": 3
+},
+"transforms": {
+"turns": 3
+},
+"transitioned": {
+"turned": 3
+},
+"transportation": {
+"sentenced": 3
+},
+"transported": {
+"moved": 3
+},
+"trappings": {
+"signs": 3
+},
+"traveled": {
+"went": 3
+},
+"traveller": {
+"traveler": 3
+},
+"travelling": {
+"going": 3
+},
+"traversed": {
+"crossed": 3
+},
+"traverses": {
+"crosses": 3
+},
+"true": {
+"real": 3
+},
+"type": {
+"kind": 3
+},
+"typical": {
+"usual": 3
+},
+"typically": {
+"usually": 3
+},
+"uncovered": {
+"found": 3
+},
+"underneath": {
+"under": 3
+},
+"underpasses": {
+"passes": 3
+},
+"undertook": {
+"agreed": 3
+},
+"underwent": {
+"had": 3
+},
+"unfavorable": {
+"poor": 3
+},
+"unite": {
+"bring": 3
+},
+"unlikeable": {
+"unlikable": 3
+},
+"unstaffed": {
+"empty": 3
+},
+"unusual": {
+"odd": 3
+},
+"upon": {
+"after": 3
+},
+"usage": {
+"use": 3
+},
+"used": {
+"use": 3
+},
+"using": {
+"with": 3
+},
+"utilise": {
+"use": 8
+},
+"utilization": {
+"use": 3
+},
+"utilize": {
+"use": 10
+},
+"utilized": {
+"used": 10
+},
+"utilizes": {
+"uses": 10
+},
+"utilizing": {
+"using": 10
+},
+"valour": {
+"bravery": 3
+},
+"vanished": {
+"disappeared": 3
+},
+"variance": {
+"difference": 3
+},
+"variant": {
+"other": 3
+},
+"variants": {
+"forms": 3
+},
+"variation": {
+"type": 3
+},
+"variations": {
+"changes": 3
+},
+"varieties": {
+"types": 3
+},
+"vegetation": {
+"plants": 3
+},
+"vehicle": {
+"car": 3
+},
+"vendor": {
+"seller": 5
+},
+"vent": {
+"talk": 3
+},
+"venues": {
+"places": 3
+},
+"verified": {
+"proven": 3
+},
+"version": {
+"type": 3
+},
+"vessel": {
+"boat": 3
+},
+"vessels": {
+"cups": 3
+},
+"vicinity": {
+"closeness": 3
+},
+"viciously": {
+"violently": 3
+},
+"victory": {
+"win": 3
+},
+"viewed": {
+"seen": 3
+},
+"violates": {
+"breaks": 3
+},
+"virtually": {
+"almost": 3
+},
+"visualized": {
+"seen": 3
+},
+"vocals": {
+"singer": 3
+},
+"vote": {
+"votes": 3
+},
+"vowed": {
+"swore": 3
+},
+"watching": {
+"seeing": 3
+},
+"wealthy": {
+"rich": 3
+},
+"welcomes": {
+"likes": 3
+},
+"western": {
+"west": 3
+},
+"whenever": {
+"when": 3
+},
+"which": {
+"that": 3
+},
+"whilst": {
+"but": 3
+},
+"who": {
+"they": 3
+},
+"whole": {
+"entire": 3
+},
+"whose": {
+"the": 3
+},
+"wide": {
+"wider": 3
+},
+"within": {
+"inside": 3
+},
+"witnessed": {
+"saw": 3
+},
+"witnessing": {
+"seeing": 3
+},
+"working": {
+"work": 3
+},
+"wrestling": {
+"wresting": 3
+}
 }

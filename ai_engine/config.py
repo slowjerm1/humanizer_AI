@@ -58,11 +58,29 @@ class LanguageConvention(str, Enum):
     AMERICAN_ENGLISH = "american_english"
 
 
+class Register(str, Enum):
+    """Which phrasing map a mode rewrites formulaic language into."""
+
+    NEUTRAL = "neutral"
+    FORMAL = "formal"
+    CASUAL = "casual"
+    SIMPLE = "simple"
+
+
 @dataclass(frozen=True)
 class ModeProfile:
-    """Transformation rates for one writing mode."""
+    """Transformation rates for one writing mode.
+
+    Rates alone are not enough to make modes distinct: two modes with different
+    probabilities applied to the same text often produce identical output. Each
+    profile therefore also selects its own phrasing register, sentence-shaping
+    policy and length policy, which is what actually differentiates the modes.
+    """
 
     description: str
+    register: Register = Register.NEUTRAL
+    sentence_policy: str = "balanced"
+    length_policy: str = "neutral"
     ai_ism_rate: float = 0.0
     lexical_rate: float = 0.0
     contraction_rate: float = 0.0
@@ -77,16 +95,20 @@ class ModeProfile:
 MODE_PROFILES: dict[WritingMode, ModeProfile] = {
     WritingMode.HUMAN_WRITTEN: ModeProfile(
         description="Natural expression, varied sentences, reduced formulaic phrasing.",
+        register=Register.NEUTRAL,
+        sentence_policy="vary",
         ai_ism_rate=1.0,
-        lexical_rate=0.22,
-        contraction_rate=0.25,
-        sentence_split_rate=0.25,
+        lexical_rate=0.30,
+        contraction_rate=0.60,
+        sentence_split_rate=0.40,
         transition_rate=0.10,
         paragraph_rate=0.0,
         spelling_rate=1.0,
     ),
     WritingMode.ACADEMIC: ModeProfile(
         description="Scholarly register with terminology, citations and hedging preserved.",
+        register=Register.FORMAL,
+        sentence_policy="preserve",
         ai_ism_rate=0.55,
         lexical_rate=0.08,
         contraction_rate=0.0,
@@ -96,6 +118,8 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
     ),
     WritingMode.FORMAL: ModeProfile(
         description="Professional, impersonal and precise language.",
+        register=Register.FORMAL,
+        sentence_policy="preserve",
         ai_ism_rate=0.5,
         lexical_rate=0.06,
         contraction_rate=0.0,
@@ -114,6 +138,8 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
     ),
     WritingMode.SIMPLE: ModeProfile(
         description="Short sentences and everyday vocabulary for accessibility.",
+        register=Register.SIMPLE,
+        sentence_policy="split_long",
         ai_ism_rate=1.0,
         lexical_rate=0.42,
         contraction_rate=0.35,
@@ -123,16 +149,20 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
     ),
     WritingMode.FLOWING: ModeProfile(
         description="Smooth connections and clear progression between ideas.",
+        register=Register.NEUTRAL,
+        sentence_policy="merge",
         ai_ism_rate=0.7,
         lexical_rate=0.12,
         contraction_rate=0.15,
-        sentence_split_rate=0.10,
+        sentence_split_rate=0.30,
         transition_rate=0.45,
         paragraph_rate=0.15,
         spelling_rate=1.0,
     ),
     WritingMode.INFORMAL: ModeProfile(
         description="Conversational language with natural contractions.",
+        register=Register.CASUAL,
+        sentence_policy="balanced",
         ai_ism_rate=1.0,
         lexical_rate=0.28,
         contraction_rate=0.85,
@@ -142,15 +172,18 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
     ),
     WritingMode.FREE: ModeProfile(
         description="Flexible writing guided by custom style instructions.",
-        ai_ism_rate=0.8,
-        lexical_rate=0.15,
-        contraction_rate=0.20,
-        sentence_split_rate=0.15,
-        transition_rate=0.10,
+        register=Register.NEUTRAL,
+        sentence_policy="balanced",
+        ai_ism_rate=0.55,
+        lexical_rate=0.35,
+        contraction_rate=0.40,
+        sentence_split_rate=0.08,
+        transition_rate=0.20,
         spelling_rate=1.0,
     ),
     WritingMode.EXPAND: ModeProfile(
         description="Develops ideas with connective and clarifying language.",
+        length_policy="expand",
         ai_ism_rate=0.6,
         lexical_rate=0.10,
         contraction_rate=0.10,
@@ -161,19 +194,22 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
     ),
     WritingMode.SHORTEN: ModeProfile(
         description="Condenses text by removing filler and redundant phrasing.",
+        length_policy="shorten",
         ai_ism_rate=1.0,
-        lexical_rate=0.12,
+        lexical_rate=0.05,
         contraction_rate=0.10,
         sentence_split_rate=0.0,
-        shorten_rate=0.6,
+        shorten_rate=1.0,
         spelling_rate=1.0,
     ),
     WritingMode.PARAPHRASE: ModeProfile(
         description="Rewords sentences while preserving the original meaning.",
-        ai_ism_rate=0.9,
+        register=Register.NEUTRAL,
+        sentence_policy="restructure",
+        ai_ism_rate=0.75,
         lexical_rate=0.45,
         contraction_rate=0.15,
-        sentence_split_rate=0.30,
+        sentence_split_rate=0.55,
         transition_rate=0.10,
         spelling_rate=1.0,
     ),
@@ -251,6 +287,15 @@ class WritingConfig:
         allowed = {f for f in cls.__dataclass_fields__}  # type: ignore[attr-defined]
         payload = {k: v for k, v in data.items() if k in allowed}
         return cls(**payload)
+
+    def policy(self) -> dict[str, str]:
+        """The mode's register and shaping policy, after any tone override."""
+        profile = self.base_profile()
+        return {
+            "register": profile.register.value,
+            "sentence_policy": profile.sentence_policy,
+            "length_policy": profile.length_policy,
+        }
 
     def base_profile(self) -> ModeProfile:
         """Profile after applying a tone override, before level modifiers."""

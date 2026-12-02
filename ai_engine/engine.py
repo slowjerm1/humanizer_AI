@@ -13,20 +13,24 @@ import re
 from dataclasses import dataclass, field
 
 from ai_engine import resources
-from ai_engine.config import LanguageConvention, WritingConfig
+from ai_engine.config import LanguageConvention, Register, WritingConfig
 from ai_engine.lexicon import Lexicon, load_lexicon
 from ai_engine.textutils import is_probable_proper_noun, normalize_spacing, word_spans
 from ai_engine.transforms import (
+    ArticleAgreement,
     Change,
     ContextExpansion,
     Contraction,
     LexicalSubstitution,
     ParagraphInsertion,
     PhraseSubstitution,
+    SentenceMerge,
+    SentenceRestructure,
     SentenceSplit,
     SpellingConvention,
     Transform,
     TransitionInsertion,
+    WordinessReduction,
 )
 
 FILLERS = {
@@ -94,12 +98,43 @@ class WritingResult:
         }
 
 
+DEFAULT_CONDENSATIONS = {
+    "a large number of": "many",
+    "a significant number of": "many",
+    "at the present time": "now",
+    "at this point in time": "now",
+    "despite the fact that": "although",
+    "due to the fact that": "because",
+    "for the purpose of": "to",
+    "has the ability to": "can",
+    "in order to": "to",
+    "in spite of the fact that": "although",
+    "in the event that": "if",
+    "in the near future": "soon",
+    "in close proximity to": "near",
+    "with regard to": "about",
+    "with respect to": "about",
+}
+
+
 class WritingEngine:
     """Shared, deterministic writing and transformation engine."""
 
     def __init__(self, lexicon: Lexicon | None = None) -> None:
         self.lexicon = lexicon or load_lexicon()
         self.ai_isms = resources.ai_isms()
+        self.condensations = {**DEFAULT_CONDENSATIONS, **resources.condensations()}
+        self.lexicon_variants = {
+            "formal": resources.lexicon_formal(),
+            "casual": resources.lexicon_casual(),
+            "simple": resources.lexicon_simple(),
+        }
+        self.registers = {
+            Register.NEUTRAL.value: self.ai_isms,
+            Register.FORMAL.value: resources.ai_isms_formal(),
+            Register.CASUAL.value: resources.ai_isms_casual(),
+            Register.SIMPLE.value: resources.ai_isms_simple(),
+        }
         self.contractions = resources.contractions()
         self.us_to_gb = resources.us_to_gb_spelling()
         self.gb_to_us = {value.lower(): key for key, value in self.us_to_gb.items()}
@@ -149,13 +184,31 @@ class WritingEngine:
 
     # -- pipeline --------------------------------------------------------
     def _pipeline(self, config: WritingConfig, rates: dict[str, float]) -> list[Transform]:
+        policy = config.policy()
+        register_map = self.registers[policy["register"]]
         transforms: list[Transform] = []
         if rates["ai_ism"] > 0:
-            transforms.append(PhraseSubstitution("ai_ism", self.ai_isms, rates["ai_ism"]))
-        if rates["shorten"] > 0:
+            transforms.append(PhraseSubstitution("ai_ism", register_map, rates["ai_ism"]))
+        if policy["length_policy"] == "shorten":
+            # Condense verbose constructions first, then drop filler words.
+            transforms.append(PhraseSubstitution("condense", self.condensations, 1.0))
+        if policy["length_policy"] == "shorten":
+            # Wordiness that survives the condensation map ("widely used by many
+            # people") is trimmed here; every rewrite keeps the same facts.
+            transforms.append(WordinessReduction(min(1.0, rates["shorten"] + 0.15)))
+        if rates["shorten"] > 0 and policy["length_policy"] in {"neutral", "shorten"}:
             transforms.append(PhraseSubstitution("shorten", FILLERS, rates["shorten"]))
         if rates["lexical"] > 0:
             transforms.append(LexicalSubstitution(rates["lexical"], self.lexicon))
+        # Register-specific vocabulary: formal modes upgrade everyday verbs,
+        # simple/casual modes downgrade them. This is what makes the registers
+        # readable as different voices rather than different probabilities.
+        if policy["register"] != "neutral" and rates["lexical"] > 0:
+            variant = self.lexicon_variants[policy["register"]]
+            transforms.append(
+                PhraseSubstitution("register_lexicon", variant, min(0.8, rates["lexical"] + 0.25),
+                                   unique_targets=False)
+            )
         if rates["contraction"] > 0:
             transforms.append(Contraction(self.contractions, rates["contraction"]))
         if rates["spelling"] > 0:
@@ -167,22 +220,45 @@ class WritingEngine:
                 transforms.append(
                     SpellingConvention(self.gb_to_us, rates["spelling"], "gb_to_us")
                 )
-        if rates["sentence_split"] > 0:
+        sentence_policy = policy["sentence_policy"]
+        if sentence_policy == "restructure" and rates["sentence_split"] > 0:
+            # Paraphrase changes sentence shape, not just wording.
+            transforms.append(SentenceRestructure(max(rates["sentence_split"], 0.45)))
+        elif sentence_policy == "vary" and rates["sentence_split"] > 0:
+            # Human-written prose varies rhythm in both directions: long
+            # sentences get cut, very short ones get joined.
+            transforms.append(SentenceSplit(rates["sentence_split"], min_words=18))
+            transforms.append(SentenceMerge(max(rates["sentence_split"], 0.3), max_words=10))
+        elif sentence_policy == "merge" and rates["sentence_split"] > 0:
+            # Merging is what defines this mode, so it runs even when the mode
+            # sets no split rate.
+            transforms.append(SentenceMerge(max(rates["sentence_split"], 0.45)))
+        elif rates["sentence_split"] > 0:
             transforms.append(SentenceSplit(rates["sentence_split"]))
         if rates["transition"] > 0:
             transforms.append(TransitionInsertion(rates["transition"]))
-        if rates["expand"] > 0:
+        if policy["length_policy"] == "expand" and rates["expand"] > 0:
             transforms.append(ContextExpansion(rates["expand"]))
         if rates["paragraph"] > 0 and not config.preserve_structure:
             transforms.append(ParagraphInsertion(rates["paragraph"]))
+        # Runs last: substitutions can change the article a word needs.
+        transforms.append(ArticleAgreement())
         return transforms
 
     def _process_segment(self, text: str, config: WritingConfig, rates: dict[str, float]) -> WritingResult:
         spans = self._protected_spans(text, config)
         masked, restore = self._mask(text, spans)
         changes: list[Change] = []
+        # The mode and register participate in the seed: without them, two
+        # modes with similar rates made the *same* random picks and produced
+        # byte-identical output, which is exactly the "switching modes does
+        # nothing" complaint. Output stays fully deterministic per config.
+        policy = config.policy()
+        seed_material = (
+            f"{config.seed}:{config.mode.value}:{policy['register']}:{policy['sentence_policy']}"
+        )
         for transform in self._pipeline(config, rates):
-            rng = random.Random(f"{config.seed}:{transform.name}")
+            rng = random.Random(f"{seed_material}:{transform.name}")
             result = transform.apply(masked, rng)
             masked = result.text
             changes.extend(result.changes)

@@ -25,7 +25,7 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | AI Writing Studio | Ten writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions |
 | Human-Written mode | Reduces formulaic phrasing, varies sentences, uses natural vocabulary and contractions while preserving meaning, citations and terminology |
 | Academic Writing | Academic register with citations, technical terms and qualifications protected |
-| Paraphrasing | Data-driven lexical substitution and sentence restructuring |
+| Paraphrasing | Restructures clauses (not just words) while preserving meaning |
 | AI Detector | Overall AI-likeness estimate, three-way probability split, uncertainty band, sentence and paragraph analysis, explanations with examples, HTML/JSON/PDF reports |
 | Comparison Studio | Word/sentence diff, content similarity, additions/deletions/replacements |
 | Quality Assurance | Citation, numerical, named-entity, terminology, structure, readability, repetition, grammar and completeness checks |
@@ -81,7 +81,27 @@ humaniseai serve --port 8000
 
 ## Writing modes
 
-Modes are configuration profiles on the same engine. Example request:
+Modes are configuration profiles on the same engine. A profile is not just a set
+of probabilities: each mode also selects a **register** (which phrasing map
+rewrites formulaic language), a **sentence policy** (split, merge, vary or
+restructure), and a **length policy**. That is what makes the modes genuinely
+distinguishable instead of the same output at different intensities.
+
+| Mode | Register | Sentence shaping | Length |
+| --- | --- | --- | --- |
+| Human-Written | neutral | varies rhythm (splits long, joins short) | neutral |
+| Academic | formal | preserves | neutral |
+| Formal | formal | preserves | neutral |
+| Standard | neutral | balanced | neutral |
+| Simple | simple | splits long sentences | neutral |
+| Flowing | neutral | merges short sentences | neutral |
+| Informal | casual | balanced | neutral |
+| Free | neutral | balanced (driven by custom instructions) | neutral |
+| Expand | neutral | balanced | adds framing, never facts |
+| Shorten | neutral | balanced | condenses wordiness |
+| Paraphrase | neutral | restructures clauses | neutral |
+
+Example request:
 
 ```json
 {
@@ -99,6 +119,30 @@ Modes are configuration profiles on the same engine. Example request:
 ```
 
 `POST /api/v1/humanize` is a convenience endpoint that forces `mode = human_written`; `/paraphrase` and `/academic` work the same way. All of them call the shared writing service.
+
+Every response reports the resolved policy, e.g.
+`"policy": {"register": "formal", "sentence_policy": "preserve", "length_policy": "neutral"}`
+alongside the classic `config`, so a mode's behaviour is inspectable rather than
+implied.
+
+### Where the quality comes from: data, but curated data
+
+The engine prefers learned substitutions from ASSET (1,113 aligned source words
+in the shipped run) and falls back to a bundled lexicon. More data was **not**
+automatically better:
+
+- Learned alignment pairs include frequent but semantically unsafe swaps such as
+  `significant → large` and `implemented → used`. `ai_engine/resources/lexicon_blocklist.json`
+  blocks those source/target pairs at load time, for every lexicon.
+- Curated, hand-checked pairs always take precedence over learned ones, so adding
+  a bigger dataset cannot silently regress known-good behaviour.
+- Register maps (neutral / formal / casual / simple) are separate curated files,
+  and each distinct replacement is used at most once per document, so text does
+  not end up peppered with the same marker.
+
+Substitutions also carry inflection (`initiatives → efforts`,
+`learning → learning`), and an article-agreement pass fixes `a issue → an issue`
+after swaps.
 
 Custom style instructions are intentionally rule-based and documented. Recognised phrases include `no contractions`, `short sentences`, `simple`/`plain`, `no spelling changes`, `no transitions`, and `formal`. Unknown instructions are ignored rather than sent to an external model.
 
@@ -280,7 +324,7 @@ pytest
 ruff check ai_engine detection_engine document_processing backend tests training
 ```
 
-The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, and the full HTTP API.
+The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, **mode distinctness (every mode must produce different output)**, register vocabulary, inflection and article agreement, marker de-duplication, blocklisted learned pairs, and the full HTTP API.
 
 A reproducible before/after benchmark for the caching layer:
 

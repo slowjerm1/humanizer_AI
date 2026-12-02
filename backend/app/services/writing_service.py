@@ -77,6 +77,7 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
     )
     return {
         "mode": config.mode.value,
+        "policy": config.policy(),
         "config": config_dict,
         "original": request.text,
         "text": output_text,

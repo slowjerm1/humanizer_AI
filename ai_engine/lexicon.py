@@ -61,7 +61,15 @@ class Lexicon:
         return len(self.substitutions)
 
     def candidates(self, word: str) -> dict[str, int]:
-        return self.substitutions.get(word.lower(), {})
+        options = self.substitutions.get(word.lower(), {})
+        if options:
+            return options
+        # Learned pairs are stored in their base form; plural and third-person
+        # forms ("results", "analyses") would otherwise never match. Re-use the
+        # same candidate list so the substitution stays grammatically parallel.
+        if word.lower().endswith("s") and len(word) > 4:
+            return self.substitutions.get(word.lower()[:-1], {})
+        return {}
 
     def choose(self, word: str, rng: random.Random) -> str | None:
         options = self.candidates(word)
@@ -205,15 +213,52 @@ def build_asset_lexicon(
     return output
 
 
+def _filter_substitutions(
+    substitutions: dict[str, dict[str, int]],
+) -> dict[str, dict[str, int]]:
+    """Drop dataset pairs that would change meaning or flatten register.
+
+    Bigger datasets are not automatically better: ASSET alignments include
+    frequent but unsafe pairs ("significant" -> "large"). Filtering is applied
+    to every lexicon, so loading more data can never silently degrade quality.
+    """
+    from ai_engine import resources
+
+    blocklist = resources.lexicon_blocklist()
+    blocked_sources = blocklist["sources"]
+    blocked_targets = blocklist["targets"]
+    filtered: dict[str, dict[str, int]] = {}
+    for source, targets in substitutions.items():
+        if source.lower() in blocked_sources:
+            continue
+        kept = {
+            target: count
+            for target, count in targets.items()
+            if target.lower() not in blocked_targets
+        }
+        if kept:
+            filtered[source] = kept
+    return filtered
+
+
 def load_lexicon(path: str | Path | None = None, use_asset: bool = True) -> Lexicon:
     """Load the ASSET lexicon if available, otherwise the bundled fallback."""
     candidate = Path(path) if path else lexicon_path()
     if use_asset and candidate.exists():
         payload = json.loads(candidate.read_text(encoding="utf-8"))
-        substitutions = {
-            key: {item: int(count) for item, count in values.items()}
-            for key, values in payload.get("substitutions", {}).items()
-        }
+        substitutions = _filter_substitutions(
+            {
+                key: {item: int(count) for item, count in values.items()}
+                for key, values in payload.get("substitutions", {}).items()
+            }
+        )
+        if substitutions:
+            # Curated pairs always win and always apply, even when a learned
+            # dataset is present. Datasets add coverage; they never replace the
+            # hand-checked map.
+            curated = _filter_substitutions(resources.builtin_lexicon())
+            merged = {**substitutions, **curated}
+            substitutions = merged
         if substitutions:
             meta = payload.get("meta", {})
             return Lexicon(
@@ -222,7 +267,7 @@ def load_lexicon(path: str | Path | None = None, use_asset: bool = True) -> Lexi
                 license=str(meta.get("license", "CC BY-NC 4.0")),
             )
     return Lexicon(
-        substitutions=resources.builtin_lexicon(),
+        substitutions=_filter_substitutions(resources.builtin_lexicon()),
         source="bundled fallback lexicon (run `humaniseai build-lexicon` for ASSET)",
         license="MIT (bundled); ASSET is CC BY-NC 4.0",
     )
