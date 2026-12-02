@@ -107,13 +107,13 @@ async function transform() {
   try {
     const result = await api("/write", { method: "POST", body: writingPayload(text) });
     $("#write-output").value = result.text;
-    if (result.warnings && result.warnings.length) {
-      $("#quality-summary").textContent = result.warnings.join(" · ");
-    }
     const status = result.quality.summary.status;
     $("#quality-status").className = `badge ${status === "pass" ? "pass" : status === "fail" ? "fail" : "review"}`;
     $("#quality-status").textContent = status.toUpperCase();
-    $("#quality-summary").textContent = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms${result.cached ? " · cached" : ""}`;
+    const qualitySummary = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms${result.cached ? " · cached" : ""}`;
+    $("#quality-summary").textContent = result.warnings && result.warnings.length
+      ? qualitySummary + " · " + result.warnings.join(" · ")
+      : qualitySummary;
     renderQuality($("#quality-checks"), result.quality);
     $("#changes-table").innerHTML = renderChanges(result.changes);
   } catch (error) { toast(error.message); }
