@@ -204,6 +204,12 @@
             <label class="check"><input type="checkbox" id="preserve-structure" checked> Preserve structure</label>
             <label class="check"><input type="checkbox" id="preserve-terms" checked> Preserve technical terms</label>
           </fieldset>
+          <fieldset>
+            <legend>Local AI model (optional)</legend>
+            <label class="check"><input type="checkbox" id="use-local-llm"> Use Ollama on this computer</label>
+            <label>Installed local model<input id="local-llm-model" type="text" maxlength="120" placeholder="e.g. qwen2.5:7b"></label>
+            <p class="hint">Inference stays on localhost. Install Ollama and pull a model before enabling this option. If unavailable, HumaniseAI uses its built-in engine.</p>
+          </fieldset>
           <label class="check"><input type="checkbox" id="custom-style"> Custom style</label>
           <textarea id="custom-instructions" rows="3" placeholder="e.g. no contractions, short sentences, simple language"></textarea>
           <label>Seed<input type="number" id="write-seed" value="42"></label>
