@@ -157,11 +157,12 @@ MODE_INSTRUCTIONS = {
 
 
 def _protect_spans(text: str, config: WritingConfig) -> tuple[str, dict[str, str]]:
-    patterns = [_URL_RE, _EMAIL_RE, _CODE_RE, _NUMBER_RE]
+    patterns = [_URL_RE, _EMAIL_RE, _CODE_RE]
     if config.preserve_citations:
         patterns.append(_CITATION_RE)
+    patterns.append(_NUMBER_RE)
     if config.preserve_technical_terms:
-        patterns.append(_ACRONYM_RE)
+        patterns.extend([_ACRONYM_RE, r"\\b[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)+\\b"])
     combined = re.compile("|".join(f"(?:{pattern})" for pattern in patterns))
     protected: dict[str, str] = {}
 
