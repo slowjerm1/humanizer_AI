@@ -1,100 +1,106 @@
-# Optional Local LLM (Ollama)
+# Local AI writing engine (Ollama)
 
-HumaniseAI is designed to work fully offline with a deterministic engine.
-An optional **local** open-weight model can be used for deeper paraphrasing
-and more natural academic / human-written output.
+HumaniseAI supports two writing engines:
 
-No cloud APIs are ever called.
+1. **Built-in deterministic engine** — always available, offline, reproducible and dependency-light.
+2. **Optional local LLM through Ollama** — provides context-aware rewriting using an open-weight model running on the same computer.
 
-## Requirements
+HumaniseAI does not include hosted model providers. Local-model inference is restricted to loopback addresses (localhost, 127.0.0.1 or ::1). Remote Ollama hosts, cloud APIs and third-party inference endpoints are rejected by the adapter.
 
-1. Install [Ollama](https://ollama.com).
-2. Pull a writing-capable model, for example:
+## 1. Install a local model runtime
+
+Install Ollama from [ollama.com](https://ollama.com), then open a terminal:
 
 ```bash
-ollama pull qwen2.5:14b
-# or smaller: ollama pull qwen2.5:7b
-# or larger:  ollama pull qwen2.5:32b
+ollama pull qwen2.5:7b
+ollama serve
 ```
 
-3. Make sure Ollama is running (`ollama serve` or the desktop app).
+The 7B model is a practical starting point for machines with limited memory. Larger models may improve writing quality but require more RAM/VRAM. Use `ollama list` to see installed models.
 
-## Configuration
+The default model name is `qwen2.5:14b`. Set the default to a model that is actually installed:
 
-Environment variables (also in `.env.example`):
+```bash
+# Linux / macOS
+export HUMANISEAI_OLLAMA_MODEL=qwen2.5:7b
+
+# Windows PowerShell
+$env:HUMANISEAI_OLLAMA_MODEL = "qwen2.5:7b"
+```
+
+Optional host configuration must remain local:
 
 ```bash
 HUMANISEAI_OLLAMA_HOST=http://127.0.0.1:11434
-HUMANISEAI_OLLAMA_MODEL=qwen2.5:14b
+HUMANISEAI_OLLAMA_MODEL=qwen2.5:7b
 ```
 
-## Usage
+Do not expose Ollama's port to the public internet or configure a LAN address. The application intentionally refuses non-loopback hosts.
 
-### API
+## 2. Enable local AI in the web app
 
-Add two optional fields to any writing request:
+1. Start Ollama and confirm the selected model appears in `ollama list`.
+2. Start HumaniseAI using the normal project instructions.
+3. Open **AI Writing Studio**.
+4. Under **Local AI model (optional)**, enable **Use Ollama on this computer**.
+5. Enter the exact installed model name, such as `qwen2.5:7b`.
+6. Select the writing mode and preservation options, then transform the text.
+
+If Ollama is stopped, the selected model is missing or the local request fails, HumaniseAI falls back to the deterministic writer and includes a warning in the response.
+
+## 3. API example
 
 ```json
 {
-  "text": "Your AI-sounding draft here...",
-  "mode": "human_written",
-  "rewrite_level": "max",
+  "text": "Paste the draft to improve.",
+  "mode": "academic",
+  "rewrite_level": "balanced",
+  "preserve_meaning": true,
+  "preserve_citations": true,
+  "preserve_structure": true,
+  "preserve_technical_terms": true,
   "use_local_llm": true,
-  "llm_model": "qwen2.5:14b"
+  "llm_model": "qwen2.5:7b"
 }
 ```
 
-Supported modes that benefit most: `human_written`, `academic`, `paraphrase`, `formal`.
+The request is sent to the configured local Ollama service only. The default `use_local_llm` value remains `false`, preserving the original deterministic behaviour for existing users and integrations.
 
-### Behaviour
+## 4. Preservation and quality controls
 
-- When `use_local_llm=false` (default) → pure deterministic engine (fast, reproducible).
-- When `use_local_llm=true` and Ollama is available → local model is used.
-- If Ollama is down or the model is missing → automatic fallback to the deterministic engine + a warning in the response.
+Before inference, the adapter masks selected protected spans:
 
-The response includes:
+- URLs and email addresses
+- inline code
+- citation markers (when citation preservation is enabled)
+- numeric expressions, percentages, dates and common units
+- acronyms and multi-word capitalised names (when technical-term preservation is enabled)
 
-```json
-{
-  "engine": "Ollama Local LLM",
-  "used_local_llm": true,
-  ...
-}
-```
+The model is instructed to return every protected placeholder exactly once. Missing or duplicated placeholders cause the output to be rejected. After inference, the normal HumaniseAI quality checks inspect citations, numbers, named entities, terminology, structure, completeness, readability, repetition and basic grammar.
 
-or
+If a preservation check fails, the local-model result is rejected and the built-in deterministic writer is used instead. The response includes a warning explaining the fallback. These checks reduce common rewriting risks but cannot prove semantic equivalence or factual correctness; review important text before use.
 
-```json
-{
-  "engine": "HumaniseAI Deterministic Writer",
-  "used_local_llm": false,
-  "warnings": ["Local LLM was requested but unavailable; deterministic engine was used."]
-}
-```
+## 5. Privacy and security
 
-## Status endpoint
+- The local adapter accepts only loopback hosts.
+- No prompt is sent to a cloud LLM provider.
+- The deterministic engine remains available without Ollama.
+- Local-model output is not cached by default.
+- Writing history and document storage follow the application's local storage settings.
+- Do not expose Ollama's local HTTP service to untrusted networks.
 
-`GET /api/v1/models/status` now reports:
+Local inference still uses your computer's resources. Model downloads require an internet connection, but ordinary inference does not.
 
-```json
-"local_llm": {
-  "name": "Ollama Local LLM",
-  "available": true,
-  "host": "http://127.0.0.1:11434",
-  "default_model": "qwen2.5:14b",
-  "models": ["qwen2.5:14b", "..."]
-}
-```
+## 6. Troubleshooting
 
-## Design notes
+| Symptom | Action |
+|---|---|
+| Local model unavailable | Start Ollama and check `ollama list`. |
+| Requested model not installed | Run `ollama pull MODEL_NAME` and use the exact model tag. |
+| Request falls back to deterministic | Check the application warning and Ollama logs; verify the model has enough memory. |
+| Host rejected | Use `http://127.0.0.1:11434` or `http://localhost:11434`; remote hosts are deliberately disabled. |
+| Slow response | Try a smaller model, reduce input length or use the deterministic engine. |
 
-- The LLM prompt is tightly constrained: preserve meaning, citations, numbers and technical terms; output only the rewritten text.
-- Temperature is kept low (0.4) for controlled rewriting.
-- Quality checks still run after the LLM pass.
-- Caching is disabled for LLM results by default (model output can vary).
+## 7. Quality expectations
 
-## Future improvements
-
-- Sentence-level selective rewriting (only send high AI-score sentences).
-- Semantic similarity guard to reject meaning drift.
-- Support for llama.cpp / other local backends behind the same adapter interface.
+A local LLM can improve contextual rewriting compared with fixed lexical substitutions, but output quality depends on model size, quantisation, prompt, hardware and source text. HumaniseAI does not claim to outperform QuillBot or any other commercial product without controlled comparative evaluation. AI-detection scores are not used as a target or proof of human authorship.
