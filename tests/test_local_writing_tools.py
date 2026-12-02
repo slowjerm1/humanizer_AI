@@ -12,7 +12,7 @@ def test_grammar_correction_protects_citations_and_numbers(monkeypatch):
 
     def fake_run(prompt, model=None, max_tokens=2048):
         captured["prompt"] = prompt
-        tokens = re.findall(r"HUMANISEAIKEEP\\d{5}TOKEN", prompt)
+        tokens = re.findall(r"HUMANISEAIKEEP\d{5}TOKEN", prompt)
         assert len(tokens) == 2
         return f"The corrected result is {tokens[0]} {tokens[1]}."
 
