@@ -53,8 +53,16 @@ class DetectionService:
     ) -> dict[str, Any]:
         features = extract_features(text)
         heuristic_score, signals = score_features(features)
-        score = self.trained.score(text) if self.trained else heuristic_score
-        score = round(float(score), 2)
+        # Extracting features twice for the document and its single paragraph is
+        # pure waste; reuse the document result when there is one block.
+        blocks = [part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()]
+        single_block = len(blocks) == 1
+        if self.trained:
+            score = round(float(self.trained.score(text)), 2)
+            block_scores: list[float] = []
+        else:
+            score = round(heuristic_score, 2)
+            block_scores = [round(heuristic_score, 2)] if single_block else []
         sentences = [span.text for span in sentence_spans(text)]
         sentence_results = []
         if include_sentences:
@@ -70,10 +78,14 @@ class DetectionService:
                 )
         paragraph_results = []
         if include_paragraphs:
-            for index, block in enumerate(
-                [part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()]
-            ):
-                block_score = self.score(block) if len(block.split()) >= 20 else heuristic_score
+            for index, block in enumerate(blocks):
+                if index < len(block_scores):
+                    block_score = block_scores[index]
+                elif self.trained:
+                    block_score = self.score(block) if len(block.split()) >= 20 else heuristic_score
+                else:
+                    block_score = round(score_features(extract_features(block))[0], 2) \
+                        if len(block.split()) >= 20 else heuristic_score
                 paragraph_results.append(
                     {
                         "index": index,

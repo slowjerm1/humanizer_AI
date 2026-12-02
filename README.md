@@ -179,16 +179,50 @@ cached (default threshold 200 characters / 64 KB), because caching costs more
 than the work.
 
 Measured on a 28,000-character document with `python scripts/bench_perf.py`
-(cold = first run, cached = median of five repeats):
+(cold = first run, cached = median of repeats):
 
 | Operation | Cold | Cached | Speedup |
 | --- | --- | --- | --- |
-| Detection (sentences + paragraphs) | ~64 ms | ~5.6 ms | ~11x |
-| Writing (standard mode + QA) | ~66 ms | ~0.7 ms | ~100x |
+| Detection (sentences + paragraphs) | ~31 ms | ~5.7 ms | ~5.5x |
+| Writing (standard mode + QA) | ~57 ms | ~1.0 ms | ~58x |
 
 Both paths return identical text, scores and change lists; only the persistence
 call remains. API responses expose `cached: true` when a hit occurred, so the
 behaviour is observable rather than hidden.
+
+### What the CPU work bought
+
+Profiling (not guesswork) found three avoidable costs inside the deterministic
+engine. All three produced identical output before and after, verified by the
+test suite:
+
+| Change | Effect |
+| --- | --- |
+| Memoise syllable counting and per-sentence features (bounded LRU) | Detection 60 ms → 40 ms at 28k characters |
+| One regex pass for formulaic-phrase counting instead of one scan per phrase | removed ~220 full-document scans per request |
+| Bound the sentence splitter's start-of-sentence lookback | sentence segmentation ~2x faster |
+| Reuse document features for single-paragraph text | no duplicate feature extraction |
+
+Measured cold, before and after this change set (`python scripts/bench_perf.py`):
+
+| Document | Detection before | Detection after | Writing before | Writing after |
+| --- | --- | --- | --- | --- |
+| 5,000 chars | 13.7 ms | 8.6 ms | 16.5 ms | 14.7 ms |
+| 28,000 chars | 60.5 ms | 29.9 ms | 63.2 ms | 50.4 ms |
+| 100,000 chars | 220.8 ms | 93.5 ms | 258.7 ms | 196.5 ms |
+| 250,000 chars | 561.1 ms | 239.0 ms | 658.2 ms | 551.1 ms |
+
+The caches are bounded (16,384 word forms, 8,192 sentences), so memory stays
+flat on pathological input.
+
+**Rejected after measuring:** chunked/streaming detection for very large
+documents. It was 13–18% *slower* at 250k–1M characters because the per-chunk
+feature extraction dominates, so it was removed rather than shipped as a
+regression. Single-pass analysis stays.
+
+**Batch processing** now runs independent documents on a bounded thread pool
+(`min(files, CPUs, 4)` by default). Results keep input order and one bad file
+still cannot fail the batch.
 
 Tuning knobs (all optional, all local):
 
@@ -201,6 +235,7 @@ Tuning knobs (all optional, all local):
 | `HUMANISEAI_CACHE_MIN_CHARS` | `200` | Do not cache text shorter than this |
 | `HUMANISEAI_CACHE_MIN_BYTES` | `65536` | Do not cache files smaller than this |
 | `HUMANISEAI_SQLITE_CACHE_MB` | `16` | SQLite page cache per connection |
+| `HUMANISEAI_BATCH_WORKERS` | `0` | Batch document threads; `0` = auto |
 
 Maintenance:
 
@@ -245,7 +280,7 @@ pytest
 ruff check ai_engine detection_engine document_processing backend tests training
 ```
 
-The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, and the full HTTP API.
+The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, and the full HTTP API.
 
 A reproducible before/after benchmark for the caching layer:
 

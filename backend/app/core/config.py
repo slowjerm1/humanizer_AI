@@ -29,6 +29,7 @@ class Settings:
     cache_max_entries: int = int(os.environ.get("HUMANISEAI_CACHE_MAX_ENTRIES", "2000"))
     cache_min_chars: int = int(os.environ.get("HUMANISEAI_CACHE_MIN_CHARS", "200"))
     cache_min_bytes: int = int(os.environ.get("HUMANISEAI_CACHE_MIN_BYTES", "65536"))
+    batch_workers: int = int(os.environ.get("HUMANISEAI_BATCH_WORKERS", "0"))
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.environ.get(
