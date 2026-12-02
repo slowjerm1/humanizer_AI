@@ -1,0 +1,260 @@
+{
+ "additionally": {
+  "also": 8
+ },
+ "affluent": {
+  "rich": 5
+ },
+ "approximately": {
+  "about": 10
+ },
+ "assist": {
+  "help": 7
+ },
+ "assistance": {
+  "help": 7
+ },
+ "attempt": {
+  "try": 6
+ },
+ "attempted": {
+  "tried": 6
+ },
+ "attempts": {
+  "tries": 6
+ },
+ "cease": {
+  "stop": 6
+ },
+ "ceases": {
+  "stops": 5
+ },
+ "commence": {
+  "start": 6
+ },
+ "commences": {
+  "starts": 6
+ },
+ "concerning": {
+  "about": 5
+ },
+ "construct": {
+  "build": 6
+ },
+ "constructed": {
+  "built": 7
+ },
+ "constructs": {
+  "builds": 6
+ },
+ "deceased": {
+  "dead": 5
+ },
+ "demonstrate": {
+  "show": 7
+ },
+ "demonstrated": {
+  "showed": 7
+ },
+ "demonstrates": {
+  "shows": 7
+ },
+ "discovered": {
+  "found": 8
+ },
+ "district": {
+  "area": 5
+ },
+ "endeavor": {
+  "try": 5
+ },
+ "endeavour": {
+  "try": 5
+ },
+ "establish": {
+  "create": 5
+ },
+ "established": {
+  "created": 7
+ },
+ "facilitate": {
+  "help": 7
+ },
+ "facilitates": {
+  "helps": 7
+ },
+ "following": {
+  "after": 5
+ },
+ "frequently": {
+  "often": 7
+ },
+ "furthermore": {
+  "also": 8
+ },
+ "hence": {
+  "so": 6
+ },
+ "impoverished": {
+  "poor": 5
+ },
+ "individuals": {
+  "people": 9
+ },
+ "infrequently": {
+  "rarely": 5
+ },
+ "initiate": {
+  "start": 6
+ },
+ "initiated": {
+  "started": 6
+ },
+ "insufficient": {
+  "not enough": 5
+ },
+ "located": {
+  "found": 5
+ },
+ "locates": {
+  "finds": 5
+ },
+ "location": {
+  "place": 5
+ },
+ "medication": {
+  "medicine": 5
+ },
+ "moreover": {
+  "also": 8
+ },
+ "nevertheless": {
+  "still": 6
+ },
+ "nonetheless": {
+  "still": 6
+ },
+ "numerous": {
+  "many": 10
+ },
+ "numerously": {
+  "many": 5
+ },
+ "obtain": {
+  "get": 8
+ },
+ "obtained": {
+  "got": 8
+ },
+ "obtains": {
+  "gets": 8
+ },
+ "offspring": {
+  "children": 5
+ },
+ "physician": {
+  "doctor": 7
+ },
+ "previously": {
+  "before": 5
+ },
+ "prior": {
+  "before": 6
+ },
+ "prioritize": {
+  "focus on": 4
+ },
+ "produce": {
+  "make": 5
+ },
+ "produced": {
+  "made": 7
+ },
+ "produces": {
+  "makes": 5
+ },
+ "purchase": {
+  "buy": 8
+ },
+ "purchased": {
+  "bought": 8
+ },
+ "rapidly": {
+  "quickly": 5
+ },
+ "regarding": {
+  "about": 6
+ },
+ "region": {
+  "area": 6
+ },
+ "relocate": {
+  "move": 5
+ },
+ "relocated": {
+  "moved": 7
+ },
+ "renowned": {
+  "famous": 6
+ },
+ "require": {
+  "need": 7
+ },
+ "required": {
+  "needed": 7
+ },
+ "requirement": {
+  "need": 5
+ },
+ "requires": {
+  "needs": 7
+ },
+ "reside": {
+  "live": 5
+ },
+ "resided": {
+  "lived": 5
+ },
+ "residence": {
+  "home": 5
+ },
+ "spouse": {
+  "partner": 5
+ },
+ "subsequent": {
+  "later": 6
+ },
+ "sufficient": {
+  "enough": 7
+ },
+ "terminate": {
+  "end": 6
+ },
+ "termination": {
+  "end": 5
+ },
+ "therefore": {
+  "so": 7
+ },
+ "thus": {
+  "so": 7
+ },
+ "utilise": {
+  "use": 8
+ },
+ "utilize": {
+  "use": 10
+ },
+ "utilized": {
+  "used": 10
+ },
+ "utilizes": {
+  "uses": 10
+ },
+ "utilizing": {
+  "using": 10
+ },
+ "vendor": {
+  "seller": 5
+ }
+}

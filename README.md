@@ -1,1 +1,178 @@
-# humanizer_AI
+# HumaniseAI
+
+**Local AI writing and text intelligence platform.**
+HumaniseAI combines a configurable writing studio, an independent AI-likeness detector, comparison and quality-assurance tools, document processing, and a detector-robustness lab. It runs entirely on your machine.
+
+> **No third-party LLM.** The current release uses a deterministic transformation engine and a lexicon learned from human rewrites. It does not call OpenAI, Anthropic, Google, Hugging Face inference, or any other hosted model. No API keys are required.
+
+---
+
+## Why this design
+
+The architecture follows the supplied *Refined complete architecture for HumaniseAI*:
+
+- **Human-Written mode is a writing mode**, not a detector or a separate application. It shares one engine with Academic, Formal, Simple, Flowing, Informal, Expand, Shorten, Paraphrase, Free and Standard modes.
+- **AI detection is an independent analytical operation.** It reports linguistic characteristics and uncertainty; it never claims proof of authorship and is not the objective of Human-Written mode.
+- **Quality assurance is explicit.** Citations, numbers, named entities, terminology, structure, readability and completeness are checked and flagged for human review.
+- **Local first.** SQLite, local files, no telemetry, no cloud dependency.
+
+The implementation is a modular monolith: distinct services behind a FastAPI application, with a local web interface and a CLI.
+
+## Features
+
+| Module | What it does |
+| --- | --- |
+| AI Writing Studio | Ten writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions |
+| Human-Written mode | Reduces formulaic phrasing, varies sentences, uses natural vocabulary and contractions while preserving meaning, citations and terminology |
+| Academic Writing | Academic register with citations, technical terms and qualifications protected |
+| Paraphrasing | Data-driven lexical substitution and sentence restructuring |
+| AI Detector | Overall AI-likeness estimate, three-way probability split, uncertainty band, sentence and paragraph analysis, explanations with examples, HTML/JSON reports |
+| Comparison Studio | Word/sentence diff, content similarity, additions/deletions/replacements |
+| Quality Assurance | Citation, numerical, named-entity, terminology, structure, readability, repetition, grammar and completeness checks |
+| Document Studio | Import TXT/Markdown/DOCX/PDF, section-aware rewriting, export TXT/DOCX/PDF |
+| Robustness Lab | RAID-style adversarial attacks for defensive detector evaluation |
+| History & Settings | Local session history, custom styles, browser defaults |
+| Model Management | Engine status, lexicon provenance, optional local detector training |
+
+## Quick start
+
+### 1. Install
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev,ml]'
+```
+
+Python 3.10+ is required. The `ml` extra is only needed to train a local detector; the writing engine and heuristic detector work without it.
+
+### 2. Build the human-rewrite lexicon (recommended)
+
+The writing engine ships with a small fallback lexicon. For the full data-driven experience, build the lexicon from [ASSET](https://github.com/facebookresearch/asset), a dataset of human sentence simplifications:
+
+```bash
+humaniseai build-lexicon --export-examples
+```
+
+This downloads ASSET into `data/raw/asset`, aligns originals with their ten human references, and writes `data/processed/asset_lexicon.json`. Nothing is committed to Git. If you already have ASSET, use `--source-dir /path/to/asset/dataset`.
+
+### 3. Run the application
+
+```bash
+uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Open **http://localhost:8000** for the web interface and **http://localhost:8000/docs** for the OpenAPI documentation.
+
+### 4. Use the CLI
+
+```bash
+humaniseai info
+humaniseai write --mode human_written --seed 42 < input.txt > output.txt
+humaniseai write --mode academic --report report.json < draft.txt
+humaniseai robustness --attack zero_width_space < input.txt
+humaniseai robustness < input.txt > robustness.json
+```
+
+## Writing modes
+
+Modes are configuration profiles on the same engine. Example request:
+
+```json
+{
+  "mode": "human_written",
+  "rewrite_level": "balanced",
+  "writing_level": "fairly_easy",
+  "tone": "academic",
+  "language": "british_english",
+  "preserve_meaning": true,
+  "preserve_citations": true,
+  "preserve_structure": true,
+  "preserve_technical_terms": true,
+  "seed": 42
+}
+```
+
+`POST /api/v1/humanize` is a convenience endpoint that forces `mode = human_written`; `/paraphrase` and `/academic` work the same way. All of them call the shared writing service.
+
+Custom style instructions are intentionally rule-based and documented. Recognised phrases include `no contractions`, `short sentences`, `simple`/`plain`, `no spelling changes`, `no transitions`, and `formal`. Unknown instructions are ignored rather than sent to an external model.
+
+## AI detection: honest scope
+
+The default detector is an **interpretable heuristic** based on published linguistic signals: sentence-length distribution, function-word ratio, word-length profile, self-repetition, formulaic phrasing, hedging, sentence starters, nominalisation, passive voice, contractions and pronoun use. Calibration reference points come from the detector report supplied with this project.
+
+- It does **not** claim 96.3% accuracy or any other unverified figure.
+- Every report includes an uncertainty band and a confidence level.
+- Short, edited, translated or highly formulaic human writing can be misclassified.
+- Do not use it as sole evidence in academic misconduct, employment, legal or other high-stakes decisions.
+
+If you have a labelled dataset, you can train and evaluate a local classifier:
+
+```bash
+python training/scripts/train_detector.py data/detection/labelled.csv \
+  --text-column text --label-column label
+python training/scripts/evaluate_detector.py data/detection/labelled.csv
+```
+
+The CSV needs `text` and `label` columns (`human`/`ai` or `0`/`1`). Training uses scikit-learn logistic regression over the same linguistic features and stores honest holdout metrics in `models/detection_models/metadata.json`. No transformer is required.
+
+## Detector robustness (defensive research)
+
+The Robustness Lab implements the black-box attacks from **RAID: A Shared Benchmark for Robust Evaluation of Machine-Generated Text Detectors** (Dugan et al., ACL 2024):
+
+| Attack | Default rate | Notes |
+| --- | ---: | --- |
+| Alternative spelling | 100% | American → British mapping |
+| Article deletion | 50% | Removes a/an/the |
+| Homoglyph | 100% | Cyrillic/Greek lookalikes |
+| Insert paragraphs | 50% | Blank lines between sentences |
+| Number swap | 50% | Random digit replacement |
+| Misspelling | 20% | Common misspellings; frequency-ranked instead of GPT-2-ranked |
+| Synonym | 50% | ASSET human-rewrite lexicon instead of BERT |
+| Upper/lower | 5% | Case swapping |
+| Whitespace | 20% | Intra-word spaces |
+| Zero-width space | 100% | U+200B insertion |
+
+The paper's paraphrase attack uses DIPPER/T5-11B. HumaniseAI does not call third-party models, so that attack is not reproduced; the local deterministic paraphrase mode is available separately. These attacks exist to measure and improve detector robustness, not to misrepresent authorship.
+
+## Data provenance and licensing
+
+- **ASSET** — Alva-Manchego et al. (2020), *ASSET: A Dataset for Tuning and Evaluation of Sentence Simplification Models with Multiple Rewriting Transformations*, ACL 2020. Licensed **CC BY-NC 4.0**. Downloaded on demand; not redistributed in this repository. The derived lexicon inherits the non-commercial condition.
+- **American–British spelling map** — [hyperreality/American-British-English-Translator](https://github.com/hyperreality/American-British-English-Translator), MIT, vendored in `ai_engine/resources/spelling_en_us_to_gb.json`.
+- **RAID** — Dugan et al. (2024), ACL 2024. Attack definitions and mutation rates are cited; no RAID data is redistributed.
+- **Curated resources** — AI-phrase simplifications, contractions, misspellings, homoglyphs and the fallback lexicon are original to this project and released under the repository MIT licence.
+
+See `docs/DATA.md` for dataset preparation and citation details.
+
+## Project structure
+
+```text
+ai_engine/             Shared writing engine, configuration, lexicon, transforms, robustness
+detection_engine/      Features, heuristic scoring, optional classifier, reports
+document_processing/   TXT/DOCX/PDF extraction, export, segmentation
+backend/app/           FastAPI application
+  api/v1/              Writing, detection, comparison, documents, history, models
+  services/            Writing, detection, comparison, quality, documents, history
+  database/            SQLite schema and persistence
+frontend/              Local single-page web interface (no build step)
+training/              Lexicon, dataset and detector training scripts
+tests/                 Unit, integration and API tests
+docs/                  Architecture and data documentation
+```
+
+## Testing
+
+```bash
+pytest
+ruff check ai_engine detection_engine document_processing backend tests training
+```
+
+The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, and the full HTTP API.
+
+## Ethical use
+
+HumaniseAI is a writing-quality and detector-robustness research tool. It is not designed to facilitate academic dishonesty, fabricated evidence, or deceptive misrepresentation of authorship. Human-Written mode improves natural expression and clarity; it does not promise undetectable output. Always review transformations, preserve citations and factual claims, and follow the policies of your institution or publisher.
+
+## Licence
+
+MIT for the source code. Third-party data retains its own licence as described above.

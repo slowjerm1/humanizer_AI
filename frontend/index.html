@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HumaniseAI — Local AI Writing &amp; Text Intelligence</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">H</div>
+      <div>
+        <div class="brand-name">HumaniseAI</div>
+        <div class="brand-sub">LOCAL · PRIVATE · NO LLM API</div>
+      </div>
+    </div>
+    <nav id="nav">
+      <button data-page="dashboard" class="nav-item active">Dashboard</button>
+      <button data-page="writing" class="nav-item">AI Writing Studio</button>
+      <button data-page="detector" class="nav-item">AI Detector</button>
+      <button data-page="paraphrase" class="nav-item">Paraphrasing</button>
+      <button data-page="academic" class="nav-item">Academic Writing</button>
+      <button data-page="comparison" class="nav-item">Comparison Studio</button>
+      <button data-page="documents" class="nav-item">Document Studio</button>
+      <button data-page="history" class="nav-item">History</button>
+      <button data-page="settings" class="nav-item">Settings</button>
+      <button data-page="models" class="nav-item">Model Management</button>
+    </nav>
+    <div class="sidebar-foot">
+      <span id="api-status" class="status-dot">Connecting…</span>
+      <span class="version">v0.1.0</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">Dashboard</h1>
+        <p id="page-subtitle">Local writing, detection and quality assurance</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="pill">No cloud APIs</span>
+        <span class="pill">Deterministic</span>
+        <span class="pill">SQLite</span>
+      </div>
+    </header>
+
+    <section id="page-dashboard" class="page active">
+      <div class="cards" id="dashboard-cards"></div>
+      <div class="grid two">
+        <div class="panel">
+          <h2>Quick actions</h2>
+          <div class="quick-actions">
+            <button class="btn primary" data-go="writing">Open Writing Studio</button>
+            <button class="btn" data-go="detector">Analyse text</button>
+            <button class="btn" data-go="documents">Upload document</button>
+            <button class="btn" data-go="models">Detector robustness</button>
+          </div>
+          <h2>Platform principles</h2>
+          <ul class="principles">
+            <li>Human-Written mode improves natural expression; it never optimises for detector scores.</li>
+            <li>Detection reports describe linguistic characteristics, not proof of authorship.</li>
+            <li>Quality warnings flag possible changes for human review.</li>
+            <li>All processing stays on this machine. No third-party LLM is called.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h2>Recent activity</h2>
+          <div id="recent-activity" class="activity"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-writing" class="page">
+      <div class="studio">
+        <aside class="controls panel">
+          <h2>Writing controls</h2>
+          <label>Writing mode<select id="write-mode"></select></label>
+          <div class="control-row">
+            <label>Rewrite intensity<select id="write-intensity">
+              <option value="quality">Quality</option>
+              <option value="balanced" selected>Balanced</option>
+              <option value="max">Max</option>
+            </select></label>
+            <label>Writing level<select id="write-level">
+              <option value="default">Default</option>
+              <option value="easy">Easy to read</option>
+              <option value="fairly_easy">Fairly easy</option>
+              <option value="fairly_difficult">Fairly difficult</option>
+              <option value="very_difficult">Very difficult</option>
+            </select></label>
+          </div>
+          <div class="control-row">
+            <label>Tone<select id="write-tone">
+              <option value="free">Free</option><option value="standard">Standard</option>
+              <option value="academic">Academic</option><option value="simple">Simple</option>
+              <option value="flowing">Flowing</option><option value="informal">Informal</option>
+              <option value="formal">Formal</option><option value="expand">Expand</option>
+              <option value="shorten">Shorten</option>
+            </select></label>
+            <label>Language<select id="write-language">
+              <option value="british_english">British English</option>
+              <option value="american_english">American English</option>
+            </select></label>
+          </div>
+          <fieldset>
+            <legend>Preservation</legend>
+            <label class="check"><input type="checkbox" id="preserve-meaning" checked> Preserve meaning</label>
+            <label class="check"><input type="checkbox" id="preserve-citations" checked> Preserve citations</label>
+            <label class="check"><input type="checkbox" id="preserve-structure" checked> Preserve structure</label>
+            <label class="check"><input type="checkbox" id="preserve-terms" checked> Preserve technical terms</label>
+          </fieldset>
+          <label class="check"><input type="checkbox" id="custom-style"> Custom style</label>
+          <textarea id="custom-instructions" rows="3" placeholder="e.g. no contractions, short sentences, simple language"></textarea>
+          <label>Seed<input type="number" id="write-seed" value="42"></label>
+          <button id="btn-transform" class="btn primary block">Transform text</button>
+          <p class="hint">Modes are configuration profiles on one shared local engine.</p>
+        </aside>
+        <div class="editors">
+          <div class="editor-panel panel">
+            <div class="panel-head"><h2>Original</h2><span id="input-count" class="muted"></span></div>
+            <textarea id="write-input" class="editor" placeholder="Paste or write your text here…"></textarea>
+          </div>
+          <div class="editor-panel panel">
+            <div class="panel-head"><h2>Revised</h2>
+              <div><button id="btn-copy" class="btn small">Copy</button>
+              <button id="btn-download" class="btn small">Download</button></div>
+            </div>
+            <textarea id="write-output" class="editor" placeholder="Your revised text will appear here…"></textarea>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Quality assurance</h2><span id="quality-status" class="badge"></span></div>
+            <div id="quality-summary" class="muted">Run a transformation to see checks.</div>
+            <div id="quality-checks" class="checks"></div>
+            <details><summary>Applied changes</summary><div id="changes-table"></div></details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-detector" class="page">
+      <div class="grid two">
+        <div class="panel">
+          <div class="panel-head"><h2>Text analysis</h2>
+            <div><button id="btn-sample" class="btn small">Load sample</button>
+            <button id="btn-detect" class="btn primary small">Analyse</button></div>
+          </div>
+          <textarea id="detect-input" class="editor tall" placeholder="Paste text to analyse…"></textarea>
+          <p class="hint">Detection is an independent analytical operation. Results are estimates, not verdicts.</p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Detection report</h2>
+            <button id="btn-report" class="btn small" disabled>Open full report</button></div>
+          <div id="detect-empty" class="empty">No analysis yet.</div>
+          <div id="detect-result" hidden>
+            <div class="score-line"><span id="detect-score" class="score"></span>
+              <div><div id="detect-category" class="category"></div>
+              <span id="detect-confidence" class="badge"></span></div></div>
+            <div id="detect-bars"></div>
+            <h3>Analysis</h3><ul id="detect-analysis" class="analysis"></ul>
+            <h3>Sentence-level</h3><div id="detect-sentences" class="sentences"></div>
+            <p id="detect-disclaimer" class="hint"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-paraphrase" class="page">
+      <div class="grid two">
+        <div class="panel"><div class="panel-head"><h2>Original</h2>
+          <button id="btn-paraphrase" class="btn primary small">Paraphrase</button></div>
+          <textarea id="paraphrase-input" class="editor tall" placeholder="Enter text to paraphrase…"></textarea></div>
+        <div class="panel"><div class="panel-head"><h2>Paraphrased</h2>
+          <button class="btn small" data-copy="paraphrase-output">Copy</button></div>
+          <textarea id="paraphrase-output" class="editor tall" readonly></textarea></div>
+      </div>
+    </section>
+
+    <section id="page-academic" class="page">
+      <div class="grid two">
+        <div class="panel"><div class="panel-head"><h2>Academic draft</h2>
+          <button id="btn-academic" class="btn primary small">Refine academically</button></div>
+          <textarea id="academic-input" class="editor tall" placeholder="Paste academic text. Citations and technical terms are protected."></textarea></div>
+        <div class="panel"><div class="panel-head"><h2>Refined</h2>
+          <button class="btn small" data-copy="academic-output">Copy</button></div>
+          <textarea id="academic-output" class="editor tall" readonly></textarea>
+          <div id="academic-quality" class="checks"></div></div>
+      </div>
+    </section>
+
+    <section id="page-comparison" class="page">
+      <div class="grid two">
+        <div class="panel"><h2>Original</h2><textarea id="compare-original" class="editor medium"></textarea></div>
+        <div class="panel"><h2>Revised</h2><textarea id="compare-revised" class="editor medium"></textarea></div>
+      </div>
+      <div class="panel"><button id="btn-compare" class="btn primary">Compare versions</button>
+        <div id="compare-result"></div></div>
+    </section>
+
+    <section id="page-documents" class="page">
+      <div class="panel">
+        <div class="panel-head"><h2>Document Studio</h2>
+          <label class="btn primary small">Upload document<input type="file" id="document-file" hidden accept=".txt,.md,.docx,.pdf"></label>
+        </div>
+        <p class="hint">Supported: TXT, Markdown, DOCX and PDFs with extractable text. Scanned PDFs need OCR (not enabled).</p>
+        <div id="documents-table"></div>
+      </div>
+      <div class="panel" id="document-viewer" hidden>
+        <div class="panel-head"><h2 id="document-title"></h2>
+          <div><button id="btn-doc-rewrite" class="btn small">Rewrite</button>
+          <button class="btn small" data-export="txt">TXT</button>
+          <button class="btn small" data-export="docx">DOCX</button>
+          <button class="btn small" data-export="pdf">PDF</button></div></div>
+        <textarea id="document-text" class="editor tall" readonly></textarea>
+        <div id="document-sections" class="muted"></div>
+      </div>
+    </section>
+
+    <section id="page-history" class="page">
+      <div class="panel">
+        <div class="panel-head"><h2>History</h2>
+          <select id="history-kind"><option value="all">All</option><option value="writing">Writing</option>
+          <option value="detection">Detection</option><option value="comparison">Comparison</option>
+          <option value="documents">Documents</option></select></div>
+        <div id="history-table"></div>
+      </div>
+    </section>
+
+    <section id="page-settings" class="page">
+      <div class="grid two">
+        <div class="panel"><h2>Default writing settings</h2>
+          <p class="hint">Stored in this browser and applied to the Writing Studio.</p>
+          <label>Default mode<select id="settings-mode"></select></label>
+          <label>Default language<select id="settings-language">
+            <option value="british_english">British English</option>
+            <option value="american_english">American English</option></select></label>
+          <label>Default intensity<select id="settings-intensity">
+            <option value="quality">Quality</option><option value="balanced">Balanced</option>
+            <option value="max">Max</option></select></label>
+          <button id="btn-save-settings" class="btn primary">Save defaults</button>
+          <span id="settings-saved" class="muted"></span>
+        </div>
+        <div class="panel"><h2>Custom styles</h2>
+          <label>Style name<input id="style-name" placeholder="My academic style"></label>
+          <button id="btn-save-style" class="btn">Save current studio configuration</button>
+          <div id="styles-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="page-models" class="page">
+      <div class="grid two">
+        <div class="panel"><div class="panel-head"><h2>Local model registry</h2>
+          <button id="btn-refresh-models" class="btn small">Refresh</button></div>
+          <div id="models-status"></div></div>
+        <div class="panel"><h2>Detector robustness lab</h2>
+          <p class="hint">Defensive evaluation: measure how AI-likeness scores change under RAID attacks.</p>
+          <textarea id="robustness-input" class="editor medium" placeholder="Paste AI-generated text to test detector robustness…"></textarea>
+          <button id="btn-robustness" class="btn primary">Run robustness evaluation</button>
+          <div id="robustness-result"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
