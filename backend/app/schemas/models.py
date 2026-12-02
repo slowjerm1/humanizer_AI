@@ -52,6 +52,7 @@ class DetectRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1_000_000)
     include_sentences: bool = True
     include_paragraphs: bool = True
+    include_readiness: bool = True
 
 
 class CompareRequest(BaseModel):
@@ -84,3 +85,43 @@ class TrainDetectorRequest(BaseModel):
     csv_path: str
     text_column: str = "text"
     label_column: str = "label"
+
+class CoachRequest(BaseModel):
+    """Rewrite-and-verify request: iteratively audit and improve the output."""
+
+    text: str = Field(..., min_length=1, max_length=200_000)
+    mode: WritingMode = WritingMode.HUMAN_WRITTEN
+    rewrite_level: RewriteLevel = RewriteLevel.BALANCED
+    language: LanguageConvention = LanguageConvention.BRITISH_ENGLISH
+    max_attempts: int = Field(default=3, ge=1, le=4)
+    min_severity: str = Field(default="medium", pattern="^(high|medium|low)$")
+    seed: int = 42
+
+    def to_write_request(self, text: str, mode: str) -> WriteRequest:
+        return WriteRequest(
+            text=text,
+            mode=WritingMode(mode),
+            rewrite_level=self.rewrite_level,
+            language=self.language,
+            seed=self.seed,
+        )
+
+
+class PlagiarismSource(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    text: str = Field(..., min_length=1, max_length=400_000)
+
+
+class PlagiarismRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400_000)
+    sources: list[PlagiarismSource] = Field(default_factory=list, max_length=50)
+    folder: str | None = Field(default=None, max_length=1_000)
+
+
+class ContinueRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400_000)
+    context: str = Field(default="", max_length=400_000)
+
+
+class QuotesRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400_000)

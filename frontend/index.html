@@ -17,6 +17,7 @@
     </div>
     <nav id="nav">
       <button data-page="dashboard" class="nav-item active">Dashboard</button>
+      <button data-page="editor" class="nav-item">Humaniser Editor</button>
       <button data-page="writing" class="nav-item">AI Writing Studio</button>
       <button data-page="detector" class="nav-item">AI Detector</button>
       <button data-page="paraphrase" class="nav-item">Paraphrasing</button>
@@ -69,6 +70,98 @@
           <h2>Recent activity</h2>
           <div id="recent-activity" class="activity"></div>
         </div>
+      </div>
+    </section>
+
+
+    <section id="page-editor" class="page">
+      <div class="editor-shell">
+        <div class="doc-column">
+          <div class="doc-toolbar">
+            <div class="doc-tabs">
+              <span class="doc-tab active">Draft</span>
+              <span id="editor-stats" class="muted"></span>
+            </div>
+            <div class="doc-actions">
+              <button id="btn-editor-analyse" class="btn primary small">Analyse draft</button>
+              <button id="btn-editor-improve-all" class="btn small">Improve whole text</button>
+              <button id="btn-editor-clear" class="btn small">Clear marks</button>
+            </div>
+          </div>
+
+          <div class="doc-surface-wrap">
+            <div id="editor-surface" class="doc-surface" contenteditable="true"
+                 spellcheck="true"
+                 data-placeholder="Paste or write a draft here, then press Analyse draft. Select any sentence to bring up Improve, Rewrite, Continue writing, Cite and Plagiarise checks."></div>
+            <div id="floating-toolbar" class="floating-toolbar" hidden>
+              <button data-action="improve">Improve</button>
+              <button data-action="rewrite">Rewrite</button>
+              <button data-action="continue">Continue writing</button>
+              <button data-action="cite">Cite</button>
+              <button data-action="shorten">Shorten</button>
+              <button data-action="check-plagiarism">Check plagiarism</button>
+            </div>
+          </div>
+
+          <div class="doc-foot">
+            <span class="muted">Everything runs on this machine. Selections act on the highlighted sentence only.</span>
+            <div>
+              <button id="btn-editor-copy" class="btn small">Copy</button>
+              <button id="btn-editor-download" class="btn small">Download .txt</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="insight-column">
+          <div class="panel score-panel">
+            <div class="panel-head">
+              <h2>AI detection</h2>
+              <span id="editor-model" class="badge"></span>
+            </div>
+            <div id="editor-score-empty" class="empty small-empty">Run an analysis to see the score card.</div>
+            <div id="editor-score-card" hidden>
+              <div class="gauge">
+                <svg viewBox="0 0 120 66" aria-hidden="true">
+                  <path class="gauge-track" d="M10 60 A50 50 0 0 1 110 60"></path>
+                  <path id="gauge-fill" class="gauge-fill" d="M10 60 A50 50 0 0 1 110 60"></path>
+                </svg>
+                <div class="gauge-readout">
+                  <span id="editor-score" class="gauge-value">0%</span>
+                  <span id="editor-category" class="gauge-label"></span>
+                </div>
+              </div>
+              <div id="editor-split" class="split"></div>
+              <p id="editor-uncertainty" class="hint"></p>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Why it triggers AI detection?</h2>
+              <span id="editor-findings-count" class="badge"></span>
+            </div>
+            <div id="editor-findings" class="findings"></div>
+            <p class="hint">Findings describe measurable writing properties. They are editing guidance, not a promise about any detector's output.</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Check for plagiarism</h2>
+              <button id="btn-editor-plagiarism" class="btn small">Check</button>
+            </div>
+            <label>Paste comparison sources (one per file, separated by a line of three dashes)</label>
+            <textarea id="editor-sources" class="editor small-editor" placeholder="Paste the reference text you want to compare against…"></textarea>
+            <label>…or a folder on this machine</label>
+            <input id="editor-source-folder" type="text" placeholder="/path/to/reference-files">
+            <div id="editor-plagiarism-result" class="muted"></div>
+            <p class="hint">This compares against the sources you supply only. It never searches the web and is not a substitute for a licensed plagiarism database.</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>Session log</h2></div>
+            <div id="editor-log" class="log"></div>
+          </div>
+        </aside>
       </div>
     </section>
 
@@ -269,5 +362,6 @@
   </main>
   <div id="toast" class="toast" hidden></div>
   <script src="/app.js"></script>
+  <script src="/editor.js"></script>
 </body>
 </html>

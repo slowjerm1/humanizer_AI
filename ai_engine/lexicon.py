@@ -227,6 +227,7 @@ def _filter_substitutions(
     blocklist = resources.lexicon_blocklist()
     blocked_sources = blocklist["sources"]
     blocked_targets = blocklist["targets"]
+    min_count = int(blocklist.get("_min_count", 3))
     filtered: dict[str, dict[str, int]] = {}
     for source, targets in substitutions.items():
         if source.lower() in blocked_sources:
@@ -234,7 +235,7 @@ def _filter_substitutions(
         kept = {
             target: count
             for target, count in targets.items()
-            if target.lower() not in blocked_targets
+            if target.lower() not in blocked_targets and count >= min_count
         }
         if kept:
             filtered[source] = kept

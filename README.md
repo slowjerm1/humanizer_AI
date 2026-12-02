@@ -22,6 +22,10 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 
 | Module | What it does |
 | --- | --- |
+| Humaniser Editor | Competitor-style workspace: selectable sentences, floating Improve / Rewrite / Continue writing / Cite / Shorten actions, highlighted tells, score card with the three-way split, "Why it triggers AI detection?" findings, plagiarism panel |
+| Readiness Audit | Ranks the properties that make a draft read as machine-written (formulaic phrases, stock openers, uniform rhythm, elevated vocabulary, hedging, passive, contraction and repetition patterns) with a concrete editing action per finding |
+| Rewrite-and-verify coach | Rewrites, re-audits and repeats up to four passes, stopping on `clean`, `no_change`, `no_further_action` or budget, and returning every attempt with its before/after numbers |
+| Originality check | Local 8-gram comparison against sources you supply (pasted text or a folder of TXT/MD/DOCX/PDF), with located excerpts and an explicit "this never searches the web" scope note |
 | AI Writing Studio | Ten writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions |
 | Human-Written mode | Reduces formulaic phrasing, varies sentences, uses natural vocabulary and contractions while preserving meaning, citations and terminology |
 | Academic Writing | Academic register with citations, technical terms and qualifications protected |
@@ -149,6 +153,20 @@ Custom style instructions are intentionally rule-based and documented. Recognise
 ### Optional OCR
 
 Scanned PDFs require a local Tesseract installation plus the OCR extra (`pip install -e '.[ocr]'`). OCR is never performed by a cloud service. When unavailable, the API reports a clear error and the model status endpoint reports `ocr.available: false`.
+
+## Editor features and their honest limits
+
+The Humaniser Editor mirrors the workflow of commercial humanisers: select a sentence, act on it, and watch the score card and explanations update. What differs is the claim being made.
+
+| Action | What actually happens |
+| --- | --- |
+| Improve | Runs the coach loop on the selected sentence, shows the stop reason and the local before/after score |
+| Rewrite / Shorten | One deterministic pass through the shared rewrite engine at maximum intensity |
+| Continue writing | Returns three sentence openers, a scaffold, and a list of the evidence the draft is missing (no number, no named source, no example). No generative model runs locally, so it does not write the paragraph for you |
+| Cite | Wraps the sentence as a quotation and adds an `(Author, Year, p. __)` placeholder, because rewriting a quote changes what someone said |
+| Check plagiarism | 8-gram overlap against the sources you supply, with excerpts and a word count for the longest run. It does not search the web and is not a plagiarism database |
+
+The score card reports the detector's own output, including its uncertainty band, and the three-way split is that detector's estimate — not a target to be gamed. The findings panel is written as editing guidance and never promises a score.
 
 ## AI detection: honest scope
 
@@ -303,14 +321,14 @@ above 1 KB) is enabled for the larger JSON reports.
 ## Project structure
 
 ```text
-ai_engine/             Shared writing engine, configuration, lexicon, transforms, robustness
+ai_engine/             Shared writing engine, configuration, lexicon, transforms, readiness audit
 detection_engine/      Features, heuristic scoring, optional classifier, reports
 document_processing/   TXT/DOCX/PDF extraction, export, segmentation
 backend/app/           FastAPI application
   api/v1/              Writing, detection, comparison, documents, history, models
   services/            Writing, detection, comparison, quality, documents, history, cache
   database/            SQLite schema, tuned connections and persistence
-frontend/              Local single-page web interface (no build step)
+frontend/              Local single-page web interface (no build step); editor.js is the Humaniser Editor
 training/              Lexicon, dataset and detector training scripts
 scripts/               Performance benchmark (cold vs cached operations)
 tests/                 Unit, integration and API tests
@@ -324,7 +342,7 @@ pytest
 ruff check ai_engine detection_engine document_processing backend tests training
 ```
 
-The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, **mode distinctness (every mode must produce different output)**, register vocabulary, inflection and article agreement, marker de-duplication, blocklisted learned pairs, and the full HTTP API.
+The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, **mode distinctness (every mode must produce different output)**, register vocabulary, inflection and article agreement, marker de-duplication, blocklisted learned pairs, and the full HTTP API, the readiness audit, the rewrite-and-verify coach, local originality matching with excerpt fidelity, quote detection, continuation scaffolds, hyphenated-word integrity, serial-list split safety and stacked-marker cleanup.
 
 A reproducible before/after benchmark for the caching layer:
 
