@@ -263,6 +263,9 @@ class WritingConfig:
     seed: int = 42
     lexicon_path: str | None = None
     use_asset_lexicon: bool = True
+    # Optional local LLM (Ollama). Deterministic engine remains the default.
+    use_local_llm: bool = False
+    llm_model: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -273,6 +276,8 @@ class WritingConfig:
         self.language = LanguageConvention(self.language)
         if not isinstance(self.seed, int):
             raise TypeError("seed must be an integer")
+        if self.llm_model:
+            self.extra["llm_model"] = self.llm_model
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)

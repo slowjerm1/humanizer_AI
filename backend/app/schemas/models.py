@@ -30,6 +30,9 @@ class WriteRequest(BaseModel):
     preserve_structure: bool = True
     preserve_technical_terms: bool = True
     seed: int = 42
+    # Optional local LLM (Ollama). Default remains the deterministic engine.
+    use_local_llm: bool = False
+    llm_model: str | None = Field(default=None, max_length=120)
 
     def to_config(self) -> WritingConfig:
         return WritingConfig(
@@ -45,6 +48,8 @@ class WriteRequest(BaseModel):
             preserve_structure=self.preserve_structure,
             preserve_technical_terms=self.preserve_technical_terms,
             seed=self.seed,
+            use_local_llm=self.use_local_llm,
+            llm_model=self.llm_model,
         )
 
 
@@ -96,6 +101,8 @@ class CoachRequest(BaseModel):
     max_attempts: int = Field(default=3, ge=1, le=4)
     min_severity: str = Field(default="medium", pattern="^(high|medium|low)$")
     seed: int = 42
+    use_local_llm: bool = False
+    llm_model: str | None = Field(default=None, max_length=120)
 
     def to_write_request(self, text: str, mode: str) -> WriteRequest:
         return WriteRequest(
@@ -104,6 +111,8 @@ class CoachRequest(BaseModel):
             rewrite_level=self.rewrite_level,
             language=self.language,
             seed=self.seed,
+            use_local_llm=self.use_local_llm,
+            llm_model=self.llm_model,
         )
 
 

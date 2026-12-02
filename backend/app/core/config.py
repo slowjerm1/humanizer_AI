@@ -30,6 +30,9 @@ class Settings:
     cache_min_chars: int = int(os.environ.get("HUMANISEAI_CACHE_MIN_CHARS", "200"))
     cache_min_bytes: int = int(os.environ.get("HUMANISEAI_CACHE_MIN_BYTES", "65536"))
     batch_workers: int = int(os.environ.get("HUMANISEAI_BATCH_WORKERS", "0"))
+    # Optional local Ollama
+    ollama_host: str = os.environ.get("HUMANISEAI_OLLAMA_HOST", "http://127.0.0.1:11434")
+    ollama_model: str = os.environ.get("HUMANISEAI_OLLAMA_MODEL", "qwen2.5:14b")
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.environ.get(
