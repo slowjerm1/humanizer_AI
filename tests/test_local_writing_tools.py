@@ -81,3 +81,14 @@ def test_continuation_includes_context_and_requests_no_fabrication(monkeypatch):
     assert "Sample size was 40." in captured["prompt"]
     assert "Do not invent sources" in captured["prompt"]
     assert result["text"] == "Next sentence."
+
+
+
+def test_local_writing_tool_endpoints_are_registered():
+    from backend.app.main import app
+
+    paths = app.openapi()["paths"]
+    assert "/api/v1/tools/grammar" in paths
+    assert "/api/v1/tools/summarize" in paths
+    assert "/api/v1/tools/translate" in paths
+    assert "/api/v1/tools/continue" in paths
