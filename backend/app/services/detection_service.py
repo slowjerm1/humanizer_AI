@@ -2,20 +2,43 @@
 
 from __future__ import annotations
 
+import hashlib
+
 from backend.app.core.config import settings
+from backend.app.database import db
 from backend.app.schemas.models import DetectRequest
-from backend.app.services import history_service
-from backend.app.services.model_service import get_detector
-from detection_engine.reports import save_report
+from backend.app.services import cache_service, history_service
+from backend.app.services.model_service import detector_fingerprint, get_detector
+from detection_engine.reports import new_report_id, save_report
 
 
 def analyse(request: DetectRequest) -> dict:
     detector = get_detector()
-    report = detector.analyse(
-        request.text,
-        include_sentences=request.include_sentences,
-        include_paragraphs=request.include_paragraphs,
+    text_hash = hashlib.sha256(request.text.encode("utf-8")).hexdigest()
+    cache_key = cache_service.make_key(
+        {
+            "text_sha256": text_hash,
+            "include_sentences": request.include_sentences,
+            "include_paragraphs": request.include_paragraphs,
+            "detector": detector_fingerprint(),
+        }
     )
+    use_cache = len(request.text) >= settings.cache_min_chars
+    cached = cache_service.get("detection", cache_key) if use_cache else None
+    if isinstance(cached, dict):
+        report = cached
+        report["report_id"] = new_report_id()
+        report["created_at"] = db.utcnow()
+        report["cached"] = True
+    else:
+        report = detector.analyse(
+            request.text,
+            include_sentences=request.include_sentences,
+            include_paragraphs=request.include_paragraphs,
+        )
+        report["cached"] = False
+        if use_cache:
+            cache_service.set("detection", cache_key, report)
     paths = save_report(report, settings.storage_dir / "reports")
     session_id = history_service.save_detection_session(report, str(paths["html"]))
     report["session_id"] = session_id

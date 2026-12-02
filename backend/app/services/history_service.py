@@ -18,63 +18,76 @@ def save_writing_session(
     duration_ms: float,
     document_id: str | None = None,
 ) -> str:
-    session_id = db.insert(
-        "writing_sessions",
-        {
-            "id": db.new_id("ws_"),
-            "document_id": document_id,
-            "mode": mode,
-            "original_text": original_text,
-            "output_text": output_text,
-            "config": json.dumps(config),
-            "changes": json.dumps(changes),
-            "warnings": json.dumps(warnings),
-            "duration_ms": duration_ms,
-            "created_at": db.utcnow(),
-        },
-    )
-    db.insert(
-        "writing_configurations",
-        {
-            "id": db.new_id("wc_"),
-            "session_id": session_id,
-            "name": mode,
-            "config": json.dumps(config),
-            "created_at": db.utcnow(),
-        },
-    )
+    session_id = db.new_id("ws_")
+    now = db.utcnow()
+    with db.connect() as connection:
+        db.insert(
+            "writing_sessions",
+            {
+                "id": session_id,
+                "document_id": document_id,
+                "mode": mode,
+                "original_text": original_text,
+                "output_text": output_text,
+                "config": json.dumps(config),
+                "changes": json.dumps(changes),
+                "warnings": json.dumps(warnings),
+                "duration_ms": duration_ms,
+                "created_at": now,
+            },
+            connection=connection,
+        )
+        db.insert(
+            "writing_configurations",
+            {
+                "id": db.new_id("wc_"),
+                "session_id": session_id,
+                "name": mode,
+                "config": json.dumps(config),
+                "created_at": now,
+            },
+            connection=connection,
+        )
+        connection.commit()
     return session_id
 
 
 def save_detection_session(report: dict, report_path: str | None = None) -> str:
-    session_id = db.insert(
-        "detection_sessions",
-        {
-            "id": db.new_id("ds_"),
-            "report_id": report["report_id"],
-            "score": report["score"],
-            "category": report["category"],
-            "confidence": report["uncertainty"]["confidence"],
-            "model_version": report["model"]["version"],
-            "text_excerpt": (report.get("sentences") or [{}])[0].get("text", "")[:500],
-            "report_path": report_path,
-            "report": json.dumps(report),
-            "created_at": db.utcnow(),
-        },
-    )
-    for sentence in report.get("sentences", []):
-        db.execute(
-            "INSERT INTO sentence_analysis (detection_id, sentence_index, text, score, label, signals) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                session_id,
-                sentence["index"],
-                sentence["text"],
-                sentence["score"],
-                sentence["label"],
-                json.dumps({"score": sentence["score"]}),
-            ),
+    session_id = db.new_id("ds_")
+    with db.connect() as connection:
+        db.insert(
+            "detection_sessions",
+            {
+                "id": session_id,
+                "report_id": report["report_id"],
+                "score": report["score"],
+                "category": report["category"],
+                "confidence": report["uncertainty"]["confidence"],
+                "model_version": report["model"]["version"],
+                "text_excerpt": (report.get("sentences") or [{}])[0].get("text", "")[:500],
+                "report_path": report_path,
+                "report": json.dumps(report),
+                "created_at": db.utcnow(),
+            },
+            connection=connection,
         )
+        connection.executemany(
+            "INSERT INTO sentence_analysis "
+            "(detection_id, sentence_index, text, score, label, signals) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    session_id,
+                    sentence["index"],
+                    sentence["text"],
+                    sentence["score"],
+                    sentence["label"],
+                    json.dumps({"score": sentence["score"]}),
+                )
+                for sentence in report.get("sentences", [])
+            ],
+        )
+        connection.commit()
     return session_id
 
 
@@ -111,6 +124,17 @@ def get_detection_by_report_id(report_id: str) -> dict | None:
     return row
 
 
+def history_summary() -> dict:
+    """Return row counts per history table in one pass over the index."""
+    rows = db.fetch_all(
+        "SELECT 'writing' AS kind, COUNT(*) AS count FROM writing_sessions "
+        "UNION ALL SELECT 'detection', COUNT(*) FROM detection_sessions "
+        "UNION ALL SELECT 'comparison', COUNT(*) FROM comparison_results "
+        "UNION ALL SELECT 'documents', COUNT(*) FROM documents"
+    )
+    return {row["kind"]: int(row["count"]) for row in rows}
+
+
 def list_history(kind: str = "all", limit: int = 50, offset: int = 0) -> dict[str, list[dict]]:
     limit = max(1, min(200, limit))
     result: dict[str, list[dict]] = {}
@@ -136,7 +160,7 @@ def list_history(kind: str = "all", limit: int = 50, offset: int = 0) -> dict[st
             "FROM comparison_results ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset),
         )
-    if kind in {"all", "documents"}:
+    if kind in {"documents", "files"}:
         result["documents"] = db.fetch_all(
             "SELECT id, filename, format, size, created_at FROM documents "
             "ORDER BY created_at DESC LIMIT ? OFFSET ?",
@@ -167,16 +191,19 @@ def delete_history(kind: str, record_id: str) -> bool:
 
 
 def dashboard_counts() -> dict[str, int]:
-    counts = {}
-    for key, table in (
-        ("writing_sessions", "writing_sessions"),
-        ("detection_sessions", "detection_sessions"),
-        ("documents", "documents"),
-        ("comparisons", "comparison_results"),
-    ):
-        row = db.fetch_one(f"SELECT COUNT(*) AS count FROM {table}")
-        counts[key] = int(row["count"]) if row else 0
-    return counts
+    row = db.fetch_one(
+        "SELECT "
+        "(SELECT COUNT(*) FROM writing_sessions) AS writing_sessions, "
+        "(SELECT COUNT(*) FROM detection_sessions) AS detection_sessions, "
+        "(SELECT COUNT(*) FROM documents) AS documents, "
+        "(SELECT COUNT(*) FROM comparison_results) AS comparisons"
+    ) or {}
+    return {key: int(row.get(key, 0)) for key in (
+        "writing_sessions",
+        "detection_sessions",
+        "documents",
+        "comparisons",
+    )}
 
 
 def save_custom_style(name: str, config: dict) -> str:

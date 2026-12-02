@@ -22,6 +22,13 @@ class Settings:
     model_dir: Path = _path("HUMANISEAI_MODEL_DIR", "models")
     database_path: Path = _path("HUMANISEAI_DATABASE", "storage/humaniseai.db")
     max_upload_mb: int = int(os.environ.get("HUMANISEAI_MAX_UPLOAD_MB", "25"))
+    sqlite_cache_mb: int = int(os.environ.get("HUMANISEAI_SQLITE_CACHE_MB", "16"))
+    cache_enabled: bool = os.environ.get("HUMANISEAI_CACHE_ENABLED", "1") == "1"
+    cache_ttl_seconds: int = int(os.environ.get("HUMANISEAI_CACHE_TTL_SECONDS", "604800"))
+    cache_max_mb: int = int(os.environ.get("HUMANISEAI_CACHE_MAX_MB", "512"))
+    cache_max_entries: int = int(os.environ.get("HUMANISEAI_CACHE_MAX_ENTRIES", "2000"))
+    cache_min_chars: int = int(os.environ.get("HUMANISEAI_CACHE_MIN_CHARS", "200"))
+    cache_min_bytes: int = int(os.environ.get("HUMANISEAI_CACHE_MIN_BYTES", "65536"))
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.environ.get(
@@ -35,6 +42,7 @@ class Settings:
             path.mkdir(parents=True, exist_ok=True)
         (self.storage_dir / "documents").mkdir(parents=True, exist_ok=True)
         (self.storage_dir / "reports").mkdir(parents=True, exist_ok=True)
+        (self.storage_dir / "cache").mkdir(parents=True, exist_ok=True)
 
 
 settings = Settings()

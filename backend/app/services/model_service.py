@@ -10,6 +10,8 @@ from __future__ import annotations
 from ai_engine.engine import WritingEngine, build_engine
 from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
+from backend.app.database import db
+from backend.app.services import cache_service
 from detection_engine.classifier import load_trained_detector
 from detection_engine.service import DetectionService
 from document_processing.ocr import ocr_status
@@ -36,6 +38,33 @@ def reload_models() -> None:
     global _engine, _detector
     _engine = None
     _detector = None
+
+
+def engine_fingerprint() -> str:
+    """Identify the writing configuration for safe cache invalidation."""
+    engine = get_engine()
+    path = lexicon_path()
+    try:
+        stat = path.stat()
+        lexicon_stamp = f"{stat.st_mtime_ns}:{stat.st_size}"
+    except OSError:
+        lexicon_stamp = "bundled"
+    return f"writer-v1|{engine.lexicon.source}|{engine.lexicon.size}|{lexicon_stamp}"
+
+
+def detector_fingerprint() -> str:
+    """Identify the active detector and its local model artifacts."""
+    detector = get_detector()
+    directory = settings.model_dir / "detection_models"
+    artifacts = []
+    for name in ("model.joblib", "vectorizer.joblib", "metadata.json"):
+        path = directory / name
+        try:
+            stat = path.stat()
+            artifacts.append(f"{name}:{stat.st_mtime_ns}:{stat.st_size}")
+        except OSError:
+            continue
+    return f"detector-v1|{detector.model_version}|{','.join(artifacts)}"
 
 
 def model_status() -> dict:
@@ -70,6 +99,8 @@ def model_status() -> dict:
             "database": str(settings.database_path),
         },
         "ocr": ocr_status(),
+        "cache": cache_service.stats(),
+        "database": db.database_stats(),
         "optional_local_models": {
             "base_models_directory": str(settings.model_dir / "base_models"),
             "writing_adapters_directory": str(settings.model_dir / "writing_adapters"),

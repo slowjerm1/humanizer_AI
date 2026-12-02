@@ -137,6 +137,40 @@ def _cmd_robustness(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_storage(args: argparse.Namespace) -> int:
+    from backend.app.core.config import settings
+    from backend.app.database import db
+    from backend.app.services import cache_service
+
+    settings.ensure_directories()
+    db.init_db()
+    if args.clear_cache:
+        removed = cache_service.clear(args.namespace)
+        print(f"Cleared {removed} cache entries")
+    if args.optimize:
+        print(json.dumps(db.optimize(), indent=2))
+        pruned = cache_service.prune()
+        if pruned:
+            print(f"Pruned {pruned} cache entries")
+    status = {
+        "database": db.database_stats(),
+        "cache": cache_service.stats(),
+    }
+    if args.json:
+        print(json.dumps(status, indent=2))
+    else:
+        database = status["database"]
+        cache = status["cache"]
+        print(f"Database: {database['path']} ({database['size_bytes']} bytes, "
+              f"{database['journal_mode']})")
+        print(f"Cache: {cache['entries']} entries, {cache['bytes']} bytes, "
+              f"{cache['hits']} hits")
+        for name, item in cache["namespaces"].items():
+            print(f"  {name:12s} {item['entries']:5d} entries  "
+                  f"{item['bytes']:9d} bytes  {item['hits']:5d} hits")
+    return 0
+
+
 def _cmd_info(_: argparse.Namespace) -> int:
     lexicon = load_lexicon()
     print(f"HumaniseAI {__version__}")
@@ -196,6 +230,15 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true")
     serve.set_defaults(func=_cmd_serve)
+
+    storage = subparsers.add_parser(
+        "storage", help="Inspect local storage, manage cache and optimise SQLite."
+    )
+    storage.add_argument("--clear-cache", action="store_true", help="Remove cached payloads")
+    storage.add_argument("--namespace", help="Restrict cache clearing to one namespace")
+    storage.add_argument("--optimize", action="store_true", help="Run SQLite maintenance")
+    storage.add_argument("--json", action="store_true", help="Print full JSON status")
+    storage.set_defaults(func=_cmd_storage)
 
     robustness = subparsers.add_parser(
         "robustness", help="Apply RAID attacks or evaluate detector robustness."

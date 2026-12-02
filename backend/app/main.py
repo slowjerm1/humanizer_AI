@@ -14,10 +14,20 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.api.v1 import comparison, config, detection, documents, history, models, writing
+from backend.app.api.v1 import (
+    comparison,
+    config,
+    detection,
+    documents,
+    history,
+    models,
+    system,
+    writing,
+)
 from backend.app.core.config import settings
 from backend.app.database import db
 
@@ -31,6 +41,7 @@ async def lifespan(app: FastAPI):
     db.init_db()
     db.log("info", "HumaniseAI started", {"version": settings.version})
     yield
+    db.close_connections()
 
 
 app = FastAPI(
@@ -43,6 +54,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
@@ -76,6 +88,7 @@ for router in (
     documents.router,
     history.router,
     models.router,
+    system.router,
 ):
     app.include_router(router, prefix=settings.api_prefix)
 
