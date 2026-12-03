@@ -90,6 +90,15 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
                     "quality": quality,
                 },
             )
+    if request.custom_instructions.strip() and not used_llm:
+        warning = (
+            "Task-specific instructions were supplied, but the deterministic writing engine "
+            "cannot interpret arbitrary instructions. The result may contain general academic "
+            "language edits only; connect and enable a local Ollama model to perform the "
+            "requested task, then review the result."
+        )
+        if warning not in warnings:
+            warnings.append(warning)
     duration_ms = round((time.perf_counter() - started) * 1000, 2)
     history_service.save_writing_session(
         mode=config.mode.value,
