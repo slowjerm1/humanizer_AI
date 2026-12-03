@@ -20,10 +20,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ai_engine.comparative_evaluation import compare_output, time_call
-from ai_engine.config import WritingConfig, WritingMode
-from ai_engine.engine import build_engine
-from ai_engine.lexicon import load_lexicon
+from ai_engine.comparative_evaluation import compare_output, time_call  # noqa: E402
+from ai_engine.config import WritingConfig, WritingMode  # noqa: E402
+from ai_engine.engine import build_engine  # noqa: E402
+from ai_engine.lexicon import load_lexicon  # noqa: E402
 
 
 def load_corpus(path: Path) -> list[dict]:
