@@ -77,6 +77,26 @@ const SAMPLE_TEXTS = [
   },
 ];
 
+const mapPythonDetection = (report: any) => {
+  const probabilities = report.probabilities || {};
+  return {
+    aiScore: Number(report.score || 0),
+    aiGeneratedScore: Number(probabilities.ai_generated || 0),
+    aiRefinedScore: Number(probabilities.ai_assisted_or_paraphrased || 0),
+    humanScore: Number(probabilities.likely_human || 0),
+    verdict: report.category || 'Uncertain',
+    triggers: (report.analysis || []).map((item: any) =>
+      typeof item === 'string' ? item : item.detail || item.label || item.title || ''
+    ).filter(Boolean),
+    flaggedPhrases: (report.signals || []).map((signal: any) => signal.label).filter(Boolean),
+    sentences: (report.sentences || []).map((sentence: any) => ({
+      text: sentence.text,
+      aiProbability: Number(sentence.score || 0),
+      reason: sentence.label || 'Linguistic signal',
+    })),
+  };
+};
+
 export default function App() {
   const [activeTool, setActiveTool] = useState<SidebarTool>('Paraphraser');
   const [language, setLanguage] = useState('English (US)');
@@ -337,12 +357,14 @@ export default function App() {
     if (!toolInput.trim()) return;
     setToolLoading(true);
     try {
-      const r = await fetch('/api/ai-detector', {
+      const r = await fetch('/api/v1/detect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: toolInput }),
+        body: JSON.stringify({ text: toolInput, include_sentences: true, include_paragraphs: true }),
       });
-      setAiResult(await r.json());
+      const report = await r.json();
+      if (!r.ok) throw new Error(report.detail || 'Python detector request failed.');
+      setAiResult(mapPythonDetection(report));
     } finally {
       setToolLoading(false);
     }
@@ -352,17 +374,26 @@ export default function App() {
     if (!toolInput.trim()) return;
     setToolLoading(true);
     try {
-      const r = await fetch('/api/humanize-loop', {
+      const r = await fetch('/api/v1/humanize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: toolInput }),
+        body: JSON.stringify({
+          text: toolInput,
+          use_local_llm: ollamaStatus.connected,
+          llm_model: ollamaStatus.connected ? ollamaStatus.activeModel : undefined,
+        }),
       });
       const data = await r.json();
-      if (data.humanizedText) {
-        setToolInput(data.humanizedText);
-      }
-      if (data.detection) {
-        setAiResult(data.detection);
+      if (!r.ok) throw new Error(data.detail || 'Python writing service failed.');
+      if (data.text) {
+        setToolInput(data.text);
+        const detectorResponse = await fetch('/api/v1/detect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: data.text, include_sentences: true, include_paragraphs: true }),
+        });
+        const report = await detectorResponse.json();
+        if (detectorResponse.ok) setAiResult(mapPythonDetection(report));
       }
     } finally {
       setToolLoading(false);
