@@ -356,6 +356,7 @@ export default function App() {
 
   const runAiDetector = async () => {
     if (!toolInput.trim()) return;
+    setSentenceRewrites({});
     setToolLoading(true);
     try {
       const r = await fetch('/api/v1/detect', {
@@ -635,7 +636,11 @@ export default function App() {
 
                   <textarea
                     value={toolInput}
-                    onChange={(e) => setToolInput(e.target.value)}
+                    onChange={(e) => {
+                      setToolInput(e.target.value);
+                      setAiResult(null);
+                      setSentenceRewrites({});
+                    }}
                     placeholder="Add at least 40 words to detect AI content..."
                     className="w-full flex-1 min-h-[300px] resize-none border-0 focus:outline-none text-[15px] leading-relaxed text-[#1F2937] placeholder:text-[#9CA3AF]"
                   />
