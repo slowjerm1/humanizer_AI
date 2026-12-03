@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from backend.app.services import cache_service
 from backend.app.services.model_service import model_status, reload_models
 from backend.app.services.training_dataset_service import (
-    add_example, detector_csv, export_chat_jsonl, import_csv, stats,
+    add_example, detector_csv, export_chat_jsonl, import_csv, list_examples, stats,
 )
 from detection_engine.classifier import train_from_csv
 
@@ -30,6 +30,11 @@ async def dataset_status() -> dict:
     status["ollama"] = models.get("local_llm", {})
     status["detector"] = models.get("detection_engine", {})
     return status
+
+
+@router.get("/training/dataset/examples")
+async def recent_examples(limit: int = Query(20, ge=1, le=100)) -> dict:
+    return {"examples": list_examples(limit)}
 
 
 @router.post("/training/dataset/examples")
