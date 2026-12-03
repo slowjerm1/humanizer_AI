@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from ai_engine.adapters.ollama import OllamaAdapter, _protect_spans, _restore_spans
 from ai_engine.config import WritingConfig
 from backend.app.core.config import settings
@@ -59,6 +61,8 @@ def refine_text(text: str, task: str = "natural", model: str | None = None) -> d
         prompt, max_tokens=min(4096, max(512, len(text.split()) * 4 + 256))
     )
     revised = _restore_spans(output, protected)
+    if re.search(r"HUMANISEAIKEEP\\d{5}TOKEN", revised):
+        raise ValueError("The model left an internal protected-text marker in its response.")
     return {
         "text": revised,
         "task": task,
