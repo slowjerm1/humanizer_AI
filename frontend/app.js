@@ -508,7 +508,9 @@ $("#btn-tools-copy").addEventListener("click", async () => {
 $("#btn-detect").addEventListener("click", detect);
 $("#btn-compare").addEventListener("click", compare);
 $("#btn-paraphrase").addEventListener("click", refineWriting);
-$("#btn-analyse-refine").addEventListener("click", analyseRefinementSource);\n$("#btn-full-diagnosis").addEventListener("click", runFullStyleDiagnosis);\n$("#btn-refine-all").addEventListener("click", generateAllRefinements);
+$("#btn-analyse-refine").addEventListener("click", analyseRefinementSource);
+$("#btn-full-diagnosis").addEventListener("click", runFullStyleDiagnosis);
+$("#btn-refine-all").addEventListener("click", generateAllRefinements);
 $("#btn-academic").addEventListener("click", () => simpleWrite("/academic", "#academic-input", "#academic-output", "#academic-quality"));
 $("#btn-copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText($("#write-output").value);
