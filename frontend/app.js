@@ -185,6 +185,55 @@ async function detect() {
   finally { $("#btn-detect").disabled = false; }
 }
 
+async function refineWriting() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text to refine.");
+  const button = $("#btn-paraphrase");
+  button.disabled = true;
+  $("#refine-status").textContent = "Refining with the local Ollama model…";
+  try {
+    const result = await api("/tools/refine", {
+      method: "POST",
+      body: {
+        text,
+        task: $("#refine-style").value,
+        llm_model: $("#local-llm-model")?.value.trim() || null,
+      },
+    });
+    $("#paraphrase-output").value = result.text;
+    $("#refine-status").textContent = `${result.task.toUpperCase()} · ${result.model} · ${result.review_note}`;
+  } catch (error) {
+    $("#refine-status").textContent = error.message;
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function analyseRefinementSource() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text to analyse.");
+  const button = $("#btn-analyse-refine");
+  button.disabled = true;
+  $("#refine-detection-label").textContent = "Analysing…";
+  try {
+    const report = await api("/detect", { method: "POST", body: { text } });
+    $("#refine-detection-label").textContent =
+      `${report.score.toFixed(0)}% · ${report.category} · ${report.uncertainty.confidence} confidence`;
+    $("#refine-detection-disclaimer").textContent =
+      `${report.disclaimer} These are model estimates, not proof of authorship. A polished or formulaic style can occur in human writing too.`;
+    const items = report.analysis || [];
+    $("#refine-detection-findings").innerHTML = items.length
+      ? items.map((item) => `<div class="finding"><strong>${esc(item.title || item.category || "Writing characteristic")}</strong><p>${esc(item.text || item.description || "")}</p>${item.example ? `<blockquote>${esc(item.example)}</blockquote>` : ""}</div>`).join("")
+      : '<p class="muted">No specific pattern findings were returned for this passage.</p>';
+  } catch (error) {
+    $("#refine-detection-label").textContent = "Analysis unavailable";
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function simpleWrite(endpoint, inputId, outputId, qualityId) {
   const text = $(inputId).value;
   if (!text.trim()) return toast("Enter some text first.");
@@ -381,7 +430,8 @@ $("#btn-tools-copy").addEventListener("click", async () => {
 });
 $("#btn-detect").addEventListener("click", detect);
 $("#btn-compare").addEventListener("click", compare);
-$("#btn-paraphrase").addEventListener("click", () => simpleWrite("/paraphrase", "#paraphrase-input", "#paraphrase-output"));
+$("#btn-paraphrase").addEventListener("click", refineWriting);
+$("#btn-analyse-refine").addEventListener("click", analyseRefinementSource);
 $("#btn-academic").addEventListener("click", () => simpleWrite("/academic", "#academic-input", "#academic-output", "#academic-quality"));
 $("#btn-copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText($("#write-output").value);
