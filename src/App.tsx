@@ -133,6 +133,8 @@ export default function App() {
 
   // AI Detector, Writing Assistant, Grammar, Summarizer states
   const [toolInput, setToolInput] = useState('');
+  const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string }>>({});
+  const [activeSentence, setActiveSentence] = useState<number | null>(null);
   const [aiResult, setAiResult] = useState<{
     aiScore: number;
     aiGeneratedScore?: number;
@@ -367,6 +369,66 @@ export default function App() {
       setAiResult(mapPythonDetection(report));
     } finally {
       setToolLoading(false);
+    }
+  };
+
+  const paraphraseDetectedSentence = async (sentence: { text: string }, index: number) => {
+    const original = sentence.text.trim();
+    if (!original) return;
+    setActiveSentence(index);
+    setSentenceRewrites((current) => ({ ...current, [index]: { original, rewritten: '', loading: true } }));
+    try {
+      const response = await fetch('/api/v1/paraphrase', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: original,
+          mode: 'human_written',
+          rewrite_level: 'balanced',
+          language: 'british_english',
+          preserve_meaning: true,
+          preserve_citations: true,
+          preserve_structure: true,
+          preserve_technical_terms: true,
+          use_local_llm: ollamaStatus.connected,
+          llm_model: ollamaStatus.connected ? ollamaStatus.activeModel : undefined,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Sentence paraphrasing failed.');
+      const rewritten = String(data.text || '').trim();
+      if (!rewritten) throw new Error('The paraphraser returned an empty sentence.');
+      setSentenceRewrites((current) => ({ ...current, [index]: { original, rewritten, loading: false } }));
+    } catch (error) {
+      setSentenceRewrites((current) => ({
+        ...current,
+        [index]: { original, rewritten: '', loading: false, error: error instanceof Error ? error.message : 'Unable to paraphrase this sentence.' },
+      }));
+    }
+  };
+
+  const applySentenceRewrite = async (index: number) => {
+    const item = sentenceRewrites[index];
+    if (!item?.rewritten) return;
+    const position = toolInput.indexOf(item.original);
+    if (position < 0) {
+      setSentenceRewrites((current) => ({ ...current, [index]: { ...item, error: 'The source sentence has changed. Run detection again before applying this rewrite.' } }));
+      return;
+    }
+    const updated = toolInput.slice(0, position) + item.rewritten + toolInput.slice(position + item.original.length);
+    setToolInput(updated);
+    setSentenceRewrites({});
+    setActiveSentence(null);
+    try {
+      const response = await fetch('/api/v1/detect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: updated, include_sentences: true, include_paragraphs: true }),
+      });
+      const report = await response.json();
+      if (response.ok) setAiResult(mapPythonDetection(report));
+    } catch {
+      // Keep the edited text even if the verification request is unavailable.
     }
   };
 
@@ -801,24 +863,65 @@ export default function App() {
                             </div>
                           )}
 
-                          {aiResult.sentences.map((s, idx) => (
-                            <div
-                              key={idx}
-                              className={`p-2.5 rounded-lg border text-xs ${
-                                s.aiProbability >= 60
-                                  ? 'bg-[#FEF2F2] border-[#FECACA]'
-                                  : s.aiProbability >= 40
-                                    ? 'bg-[#FFFBEB] border-[#FDE68A]'
-                                    : 'bg-[#F8F9FA] border-[#E5E7EB]'
-                              }`}
-                            >
-                              <p className="text-[#1F2937]">{s.text}</p>
-                              <div className="mt-1 flex items-center justify-between text-[11px] text-[#6B7280]">
-                                <span>{s.reason}</span>
-                                <span className="font-semibold">{s.aiProbability}% AI</span>
+                          {aiResult.sentences.map((s, idx) => {
+                            const rewrite = sentenceRewrites[idx];
+                            const flagged = s.aiProbability >= 40;
+                            return (
+                              <div
+                                key={idx}
+                                className={`p-2.5 rounded-lg border text-xs ${
+                                  s.aiProbability >= 60
+                                    ? 'bg-[#FEF2F2] border-[#FECACA]'
+                                    : s.aiProbability >= 40
+                                      ? 'bg-[#FFFBEB] border-[#FDE68A]'
+                                      : 'bg-[#F8F9FA] border-[#E5E7EB]'
+                                }`}
+                              >
+                                <div className="flex items-start gap-2">
+                                  <span className="text-[10px] font-bold text-[#6B7280] pt-0.5">S{idx + 1}</span>
+                                  <p className="text-[#1F2937] flex-1">{s.text}</p>
+                                </div>
+                                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
+                                  <span>{s.reason}</span>
+                                  <span className="font-semibold">{s.aiProbability}% AI-like</span>
+                                </div>
+                                {flagged && (
+                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                    <button
+                                      onClick={() => void paraphraseDetectedSentence(s, idx)}
+                                      disabled={toolLoading || rewrite?.loading}
+                                      className="rounded-full bg-[#0F3C65] text-white px-3 py-1.5 text-[10px] font-semibold disabled:opacity-50"
+                                    >
+                                      {rewrite?.loading ? 'Paraphrasing…' : 'Paraphrase sentence'}
+                                    </button>
+                                    {rewrite?.rewritten && (
+                                      <button
+                                        onClick={() => void navigator.clipboard.writeText(rewrite.rewritten)}
+                                        className="rounded-full border border-[#D1D5DB] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#374151]"
+                                      >
+                                        Copy rewrite
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                                {rewrite?.error && <p role="alert" className="mt-2 text-[11px] text-red-700">{rewrite.error}</p>}
+                                {rewrite?.rewritten && (
+                                  <div className="mt-2 rounded-lg border border-[#BFDBFE] bg-white p-2.5 space-y-2">
+                                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#1D4ED8]">Suggested sentence rewrite</div>
+                                    <p className="text-xs text-[#374151]">{rewrite.rewritten}</p>
+                                    <div className="flex justify-end">
+                                      <button
+                                        onClick={() => void applySentenceRewrite(idx)}
+                                        className="rounded-full bg-emerald-700 px-3 py-1.5 text-[10px] font-semibold text-white"
+                                      >
+                                        Replace in editor &amp; re-check
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
