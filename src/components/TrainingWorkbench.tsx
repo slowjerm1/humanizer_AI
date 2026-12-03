@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 
 type DatasetStatus = {
   total: number;
@@ -38,7 +38,7 @@ export default function TrainingWorkbench() {
 
   useEffect(() => { void refresh(); }, []);
 
-  const saveExample = async (event: React.FormEvent) => {
+  const saveExample = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
     setBusy(true); setNotice('');
@@ -58,7 +58,7 @@ export default function TrainingWorkbench() {
     } finally { setBusy(false); }
   };
 
-  const importCsv = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const importCsv = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setBusy(true); setNotice('');
