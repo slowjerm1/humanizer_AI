@@ -167,7 +167,7 @@ def test_five_mode_refinement_returns_all_versions_and_protects_citations(monkey
 
         def run_task(self, prompt, max_tokens):
             prompts.append(prompt)
-            token = re.search(r"HUMANISEAIKEEP\\d{5}TOKEN", prompt).group(0)
+            token = re.search(r"HUMANISEAIKEEP\d{5}TOKEN", prompt).group(0)
             return f"Revised version {token}."
 
     monkeypatch.setattr(style_diagnostics, "OllamaAdapter", FakeAdapter)
