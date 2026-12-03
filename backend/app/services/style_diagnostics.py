@@ -30,12 +30,18 @@ PHRASES = (
 TRANSITIONS = ("however", "therefore", "furthermore", "moreover", "consequently",
     "nevertheless", "additionally", "thus", "hence", "in addition", "in contrast",
     "for example", "for instance", "overall", "taken together")
-FUNCTION_WORDS = set("""a an the and or but if as at by for from in into of on to up with
-about after again all am are because been before being between both can could did do
-does doing down each few had has have he her here him his how i me more most my no
-nor not off once only other our out over own same she should so some such than that
-their them then there these they this those through under until very was we were what
-when where which while who why will would you your""".split())
+FUNCTION_WORDS = {
+    "a", "an", "the", "and", "or", "but", "if", "as", "at", "by", "for", "from",
+    "in", "into", "of", "on", "to", "up", "with", "about", "after", "again", "all",
+    "am", "are", "because", "been", "before", "being", "between", "both", "can",
+    "could", "did", "do", "does", "doing", "down", "each", "few", "had", "has",
+    "have", "he", "her", "here", "him", "his", "how", "i", "me", "more", "most",
+    "my", "no", "nor", "not", "off", "once", "only", "other", "our", "out", "over",
+    "own", "same", "she", "should", "so", "some", "such", "than", "that", "their",
+    "them", "then", "there", "these", "they", "this", "those", "through", "under",
+    "until", "very", "was", "we", "were", "what", "when", "where", "which", "while",
+    "who", "why", "will", "would", "you", "your",
+}
 CLAUSE = (" which ", " that ", " although ", " whereas ", " while ", " because ",
           " since ", " if ", " when ", " where ", " who ", " whom ", " whose ")
 
@@ -61,7 +67,7 @@ def analyse_style(text: str) -> dict:
     function_ratio = sum(w in FUNCTION_WORDS for w in words) / total
     long_words = [w for w in words if len(w) >= 8]
     clause_counts = [sum((" " + s.lower() + " ").count(x) for x in CLAUSE) for s in sentences]
-    complex_sentences = [s for s, c, n in zip(sentences, clause_counts, counts) if c >= 3 or n > 32]
+    complex_sentences = [s for s, c, n in zip(sentences, clause_counts, counts, strict=True) if c >= 3 or n > 32]
     transitions = [t for t in TRANSITIONS for _ in re.finditer(r"\b" + re.escape(t) + r"\b", text, re.I)]
     abstract = [w for w in words if re.search(r"(tion|sion|ment|ity|ness|ance|ence)$", w)]
     jargon_cluster = max((sum(len(w) >= 10 for w in re.findall(r"[A-Za-z]+", s)) for s in sentences), default=0)
@@ -69,7 +75,7 @@ def analyse_style(text: str) -> dict:
     bigram_vocab = {"machine learning", "artificial intelligence", "data driven",
         "decision making", "significant impact", "plays crucial", "comprehensive approach",
         "various factors", "key findings", "research study", "robust framework", "valuable insights"}
-    bigrams = [f"{a} {b}" for a, b in zip(words, words[1:]) if f"{a} {b}" in bigram_vocab]
+    bigrams = [f"{a} {b}" for a, b in zip(words, words[1:], strict=False) if f"{a} {b}" in bigram_vocab]
     uniformity = sd / avg if avg else 0
     repeated = _repeated_openings(paragraphs)
     metrics = {
@@ -95,7 +101,7 @@ def analyse_style(text: str) -> dict:
             "Counts sentences with at least three clause markers or more than 32 words.", complex_sentences[:5]),
         check("Clause stacking", "moderate" if any(c >= 3 for c in clause_counts) else "low",
             "Checks for several subordinate or relative-clause markers in one sentence.",
-            [s for s, c in zip(sentences, clause_counts) if c >= 3][:5]),
+            [s for s, c in zip(sentences, clause_counts, strict=True) if c >= 3][:5]),
         check("Uniform sentence length", "moderate" if len(counts) >= 4 and uniformity < .25 else "low",
             "A low variation-to-mean ratio indicates similar sentence lengths."),
         check("Technical jargon clustering", "high" if jargon_cluster >= 5 else "moderate" if jargon_cluster >= 3 else "low",
