@@ -73,6 +73,10 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
         warnings = list(result.warnings)
         if use_llm and not used_llm:
             warnings.append("Local LLM was requested but unavailable; deterministic engine was used.")
+        if config.mode.value in {"journal", "literature_review"} and not used_llm:
+            warnings.append(
+                "Deterministic mode only applies conservative language edits. Full journal-style editing or critical literature synthesis requires an available local Ollama model; verify all analysis and references yourself."
+            )
         quality = quality_check(request.text, output_text)
         cache_hit = False
         if use_cache:
