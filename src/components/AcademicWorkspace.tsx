@@ -10,9 +10,16 @@ type ToolAction =
   | 'Review methodology critically'
   | 'Improve critical analysis'
   | 'Improve academic coherence'
-  | 'Create a conclusion from supplied findings'\n  | 'Combine related sentences'\n  | 'Generate a problem statement'\n  | 'Generate research aims and objectives'\n  | 'Develop a literature review synthesis'\n  | 'Evaluate research limitations'\n  | 'Develop a paragraph from research notes';
+  | 'Create a conclusion from supplied findings'
+  | 'Combine related sentences'
+  | 'Generate a problem statement'
+  | 'Generate research aims and objectives'
+  | 'Develop a literature review synthesis'
+  | 'Evaluate research limitations'
+  | 'Develop a paragraph from research notes';
 
-type DocumentItem = { id: string; filename?: string; name?: string; created_at?: string; text?: string; [key: string]: unknown };\ntype HistoryItem = { id: string; mode?: string; created_at?: string; original_excerpt?: string; output_excerpt?: string };
+type DocumentItem = { id: string; filename?: string; name?: string; created_at?: string; text?: string; [key: string]: unknown };
+type HistoryItem = { id: string; mode?: string; created_at?: string; original_excerpt?: string; output_excerpt?: string };
 
 const ACTIONS: ToolAction[] = [
   'Proofread and polish',
@@ -37,7 +44,13 @@ const INSTRUCTIONS: Record<ToolAction, string> = {
   'Review methodology critically': 'Critically review the described methodology for design alignment, sampling, data collection, analysis, validity, reliability, ethics and limitations. Distinguish explicit information from missing details.',
   'Improve critical analysis': 'Strengthen critical reasoning by distinguishing claims, evidence, assumptions, counterarguments and implications. Do not invent sources or findings.',
   'Improve academic coherence': 'Improve paragraph order, transitions, argument flow and terminology consistency without changing the argument or adding unsupported evidence.',
-  'Create a conclusion from supplied findings': 'Draft a conclusion based strictly on the supplied findings and objectives. Do not introduce new evidence, citations or recommendations unsupported by the text.',\n  'Combine related sentences': 'Combine related sentences into clear, grammatically correct sentences. Preserve all meaning, qualifications and citations; avoid run-on sentences.',\n  'Generate a problem statement': 'Develop a focused research problem statement from the supplied context. Separate established context, the specific problem, evidence provided, consequences and the knowledge gap. Mark missing evidence instead of inventing it.',\n  'Generate research aims and objectives': 'Draft one clear research aim and a concise set of specific, measurable, logically sequenced objectives aligned with the supplied topic and research questions.',\n  'Develop a literature review synthesis': 'Synthesize the supplied studies by themes, comparing findings, methods, contexts and limitations. Identify convergence and disagreement only when supported by the supplied material. Do not invent authors, sources, findings or gaps.',\n  'Evaluate research limitations': 'Identify explicit and potential limitations in the supplied study design, data, sampling, measurement, analysis and generalisability. Distinguish confirmed limitations from issues that require author clarification.',\n  'Develop a paragraph from research notes': 'Turn the supplied notes into a coherent academic paragraph with a clear topic sentence, evidence-led development and a concluding link. Do not add unsupported claims or citations.',
+  'Create a conclusion from supplied findings': 'Draft a conclusion based strictly on the supplied findings and objectives. Do not introduce new evidence, citations or recommendations unsupported by the text.',
+  'Combine related sentences': 'Combine related sentences into clear, grammatically correct sentences. Preserve all meaning, qualifications and citations; avoid run-on sentences.',
+  'Generate a problem statement': 'Develop a focused research problem statement from the supplied context. Separate established context, the specific problem, evidence provided, consequences and the knowledge gap. Mark missing evidence instead of inventing it.',
+  'Generate research aims and objectives': 'Draft one clear research aim and a concise set of specific, measurable, logically sequenced objectives aligned with the supplied topic and research questions.',
+  'Develop a literature review synthesis': 'Synthesize the supplied studies by themes, comparing findings, methods, contexts and limitations. Identify convergence and disagreement only when supported by the supplied material. Do not invent authors, sources, findings or gaps.',
+  'Evaluate research limitations': 'Identify explicit and potential limitations in the supplied study design, data, sampling, measurement, analysis and generalisability. Distinguish confirmed limitations from issues that require author clarification.',
+  'Develop a paragraph from research notes': 'Turn the supplied notes into a coherent academic paragraph with a clear topic sentence, evidence-led development and a concluding link. Do not add unsupported claims or citations.',
 };
 
 function makeReference(style: string, type: string, fields: Record<string, string>) {
@@ -72,7 +85,8 @@ export default function AcademicWorkspace() {
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState('local-engine');
   const [ollama, setOllama] = useState(false);
-  const [docs, setDocs] = useState<DocumentItem[]>([]);\n  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [docs, setDocs] = useState<DocumentItem[]>([]);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [docBusy, setDocBusy] = useState(false);
   const [docMessage, setDocMessage] = useState('');
   const [style, setStyle] = useState('Harvard');
@@ -82,13 +96,25 @@ export default function AcademicWorkspace() {
   const [draftToCheck, setDraftToCheck] = useState('');
   const [referenceList, setReferenceList] = useState('');
   const [citationAudit, setCitationAudit] = useState<string[]>([]);
+  const [comparisonText, setComparisonText] = useState('');
+  const [analyticsText, setAnalyticsText] = useState('');
+  const [draftSaved, setDraftSaved] = useState(false);
 
   useEffect(() => {
     fetch('/api/ollama/status').then(r => r.json()).then(d => { setOllama(!!d.connected); setModel(d.activeModel || 'local-engine'); }).catch(() => {});
-    void loadDocuments();\n    void loadHistory();
+    void loadDocuments();
+    void loadHistory();
   }, []);
 
-  async function loadHistory() {\n    try {\n      const response = await fetch('/api/v1/history?kind=writing&limit=8');\n      const data = await response.json();\n      if (response.ok) setHistory(data.writing || []);\n    } catch { /* optional while the API starts */ }\n  }\n\n  async function loadDocuments() {
+  async function loadHistory() {
+    try {
+      const response = await fetch('/api/v1/history?kind=writing&limit=8');
+      const data = await response.json();
+      if (response.ok) setHistory(data.writing || []);
+    } catch { /* optional while the API starts */ }
+  }
+
+  async function loadDocuments() {
     setDocBusy(true);
     try {
       const response = await fetch('/api/v1/documents');
@@ -109,7 +135,9 @@ export default function AcademicWorkspace() {
         body: JSON.stringify({
           text: source,
           mode: 'academic',
-          custom_instructions: [INSTRUCTIONS[action], custom.trim()].filter(Boolean).join('\n\nAdditional user instructions: '),
+          custom_instructions: [INSTRUCTIONS[action], custom.trim()].filter(Boolean).join('
+
+Additional user instructions: '),
           rewrite_level: 'balanced',
           language: 'british_english',
           preserve_meaning: true,
@@ -156,7 +184,8 @@ export default function AcademicWorkspace() {
 
   const audit = useMemo(() => {
     if (!draftToCheck.trim() || !referenceList.trim()) return [];
-    const refs = referenceList.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    const refs = referenceList.split(/\r?
+/).map(x => x.trim()).filter(Boolean);
     return refs.map(ref => {
       const match = ref.match(/^(.+?)\s*\((\d{4}|n\.d\.)\)/i);
       const author = match?.[1]?.replace(/[.,]$/, '').trim();
@@ -165,6 +194,47 @@ export default function AcademicWorkspace() {
       return `${found ? 'Matched' : 'Not located'} in draft: ${ref}`;
     });
   }, [draftToCheck, referenceList]);
+
+
+  const analytics = useMemo(() => {
+    const text = analyticsText.trim();
+    if (!text) return { words: 0, characters: 0, sentences: 0, paragraphs: 0, avgWords: 0, readingMinutes: 0, longWords: 0, readability: 0 };
+    const words = text.match(/[\\p{L}\\p{N}]+(?:['’][\\p{L}]+)?/gu) || [];
+    const sentences = text.split(/[.!?]+\\s+/).map(x => x.trim()).filter(Boolean);
+    const paragraphs = text.split(/\\n\\s*\\n/).map(x => x.trim()).filter(Boolean);
+    const syllables = (word: string) => {
+      const clean = word.toLowerCase().replace(/[^a-z]/g, '');
+      const groups = clean.match(/[aeiouy]+/g);
+      let count = groups ? groups.length : 1;
+      if (clean.endsWith('e') && count > 1) count--;
+      return Math.max(1, count);
+    };
+    const sentenceCount = Math.max(1, sentences.length);
+    const score = 206.835 - 1.015 * (words.length / sentenceCount) - 84.6 * (words.reduce((sum, word) => sum + syllables(word), 0) / Math.max(1, words.length));
+    return { words: words.length, characters: text.length, sentences: sentences.length, paragraphs: paragraphs.length, avgWords: Math.round(words.length / sentenceCount * 10) / 10, readingMinutes: Math.max(1, Math.ceil(words.length / 220)), longWords: words.filter(word => word.length >= 7).length, readability: Math.round(score * 10) / 10 };
+  }, [analyticsText]);
+
+  const comparison = useMemo(() => {
+    const before = source.trim().split(/\\s+/).filter(Boolean);
+    const after = comparisonText.trim().split(/\\s+/).filter(Boolean);
+    const beforeSet = new Set(before.map(x => x.toLowerCase()));
+    const afterSet = new Set(after.map(x => x.toLowerCase()));
+    return { before: before.length, after: after.length, added: after.filter(x => !beforeSet.has(x.toLowerCase())).length, removed: before.filter(x => !afterSet.has(x.toLowerCase())).length, change: before.length ? Math.round((after.length - before.length) / before.length * 100) : 0 };
+  }, [source, comparisonText]);
+
+  function saveDraftLocally() {
+    try { window.localStorage.setItem('humanizer-academic-draft', JSON.stringify({ source, output, savedAt: new Date().toISOString() })); setDraftSaved(true); }
+    catch { setWarnings(['The browser could not save this draft locally.']); }
+  }
+
+  function restoreDraftLocally() {
+    try {
+      const raw = window.localStorage.getItem('humanizer-academic-draft');
+      if (!raw) { setWarnings(['No locally saved Academic Studio draft was found in this browser.']); return; }
+      const saved = JSON.parse(raw);
+      setSource(String(saved.source || '')); setOutput(String(saved.output || '')); setDraftSaved(false);
+    } catch { setWarnings(['The locally saved draft could not be read.']); }
+  }
 
   function copy(value: string) {
     if (value) void navigator.clipboard?.writeText(value);
@@ -188,10 +258,21 @@ export default function AcademicWorkspace() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+        <h3 className="font-bold text-lg">Writing analytics and readability</h3>
+        <p className="text-xs text-slate-500">Local analysis · text is not uploaded for these metrics.</p>
+        <textarea value={analyticsText} onChange={e => setAnalyticsText(e.target.value)} placeholder="Paste text to analyse..." className="min-h-24 w-full rounded-lg border p-3 text-sm" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">{[['Words',analytics.words],['Characters',analytics.characters],['Sentences',analytics.sentences],['Paragraphs',analytics.paragraphs],['Avg. words/sentence',analytics.avgWords],['Reading time',analytics.readingMinutes+' min']].map(([label,value]) => <div key={String(label)} className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-lg font-semibold">{value}</p></div>)}</div>
+        <p className="text-xs text-slate-500">Estimated Flesch Reading Ease: {analytics.readability} · Long words (7+ characters): {analytics.longWords}. Approximate English-language indicator only.</p>
+        <div className="flex flex-wrap gap-2"><button onClick={() => setAnalyticsText(source)} className="rounded-full border px-3 py-2 text-xs">Analyse editor text</button><button onClick={() => setAnalyticsText(output)} disabled={!output} className="rounded-full border px-3 py-2 text-xs disabled:opacity-40">Analyse generated text</button><button onClick={() => setAnalyticsText('')} className="rounded-full border px-3 py-2 text-xs">Clear</button></div>
+        <h3 className="font-bold text-lg mt-5">Draft comparison and local save</h3>
+        <textarea value={comparisonText} onChange={e => setComparisonText(e.target.value)} placeholder="Paste revised text to compare with the editor draft..." className="min-h-24 w-full rounded-lg border p-3 text-sm" />
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{[['Original words',comparison.before],['Revised words',comparison.after],['New unique words',comparison.added],['Removed unique words',comparison.removed]].map(([label,value]) => <div key={String(label)} className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="text-lg font-semibold">{value}</p></div>)}</div>
+        <p className="text-xs text-slate-500">Word-count change: {comparison.change > 0 ? '+' : ''}{comparison.change}%. Unique-word counts are approximate and do not represent semantic changes.</p>
+        <div className="flex flex-wrap gap-2"><button onClick={() => setComparisonText(output)} disabled={!output} className="rounded-full border px-3 py-2 text-xs disabled:opacity-40">Compare generated result</button><button onClick={() => { setSource(comparisonText); setComparisonText(''); }} disabled={!comparisonText.trim()} className="rounded-full border px-3 py-2 text-xs disabled:opacity-40">Use revised text</button><button onClick={saveDraftLocally} className="rounded-full bg-[#0F3C65] px-3 py-2 text-xs text-white">Save in this browser</button><button onClick={restoreDraftLocally} className="rounded-full border px-3 py-2 text-xs">Restore local draft</button><span className="self-center text-xs text-slate-500">{draftSaved ? 'Saved in this browser.' : 'Browser-specific local save.'}</span></div>
         <h3 className="font-bold text-lg">Research document library</h3>
         <p className="text-sm text-slate-600">Import supported documents, open extracted text in the editor, and export saved documents from the document service.</p>
         <div className="flex flex-wrap items-center gap-3"><input type="file" accept=".txt,.md,.docx,.pdf" onChange={e => void uploadDocument(e.target.files?.[0])} className="max-w-full text-sm" /><button onClick={() => void loadDocuments()} className="rounded-full border px-3 py-2 text-xs">Refresh library</button><span className="text-xs text-slate-500">{docBusy ? 'Processing…' : docMessage}</span></div>
-        {docs.length ? <div className="divide-y rounded-xl border">{docs.map((doc, i) => <div key={doc.id || i} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{String(doc.filename || doc.name || doc.id || 'Document')}</p><p className="text-xs text-slate-500">{String(doc.created_at || '')}</p></div><div className="flex flex-wrap gap-2"><button onClick={() => doc.id && void openDocument(doc.id)} className="text-xs font-semibold text-[#0F3C65]">Open in editor</button>{(['txt','docx','pdf'] as const).map(format => <a key={format} href={\`/api/v1/documents/\${encodeURIComponent(doc.id)}/export?format=\${format}\`} className="text-xs text-slate-600 underline">{format.toUpperCase()}</a>)}<button onClick={async () => { if (!doc.id) return; const response = await fetch(\`/api/v1/documents/\${encodeURIComponent(doc.id)}\`, { method: 'DELETE' }); if (response.ok) await loadDocuments(); }} className="text-xs text-red-700">Delete</button></div></div>)}</div> : <p className="text-xs text-slate-500">No saved documents returned by the API yet.</p>}
+        {docs.length ? <div className="divide-y rounded-xl border">{docs.map((doc, i) => <div key={doc.id || i} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{String(doc.filename || doc.name || doc.id || 'Document')}</p><p className="text-xs text-slate-500">{String(doc.created_at || '')}</p></div><div className="flex flex-wrap gap-2"><button onClick={() => doc.id && void openDocument(doc.id)} className="text-xs font-semibold text-[#0F3C65]">Open in editor</button>{(['txt','docx','pdf'] as const).map(format => <a key={format} href={`/api/v1/documents/\${encodeURIComponent(doc.id)}/export?format=\${format}`} className="text-xs text-slate-600 underline">{format.toUpperCase()}</a>)}<button onClick={async () => { if (!doc.id) return; const response = await fetch(`/api/v1/documents/\${encodeURIComponent(doc.id)}`, { method: 'DELETE' }); if (response.ok) await loadDocuments(); }} className="text-xs text-red-700">Delete</button></div></div>)}</div> : <p className="text-xs text-slate-500">No saved documents returned by the API yet.</p>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
