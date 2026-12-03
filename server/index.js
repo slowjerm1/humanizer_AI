@@ -296,6 +296,30 @@ app.post('/api/paraphrase', (req, res) => {
   res.json(result);
 });
 
+app.post('/api/translate', async (req, res) => {
+  const { text = '', targetLanguage = 'French', sourceLanguage = 'auto' } = req.body || {};
+  if (!String(text).trim()) return res.status(400).json({ error: 'Enter text to translate.' });
+  if (String(text).length > 30000) return res.status(413).json({ error: 'Translation is limited to 30,000 characters per request.' });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 120000);
+  try {
+    const response = await fetch(OLLAMA_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({ model: OLLAMA_MODEL,
+        prompt: 'Translate the following text from ' + (sourceLanguage === 'auto' ? 'the detected source language' : sourceLanguage) + ' into ' + targetLanguage + '. Return only the translation. Preserve meaning, names, numbers, formatting, paragraph breaks and citations. Do not summarise or add commentary.\\n\\n' + text,
+        stream: false }),
+    });
+    if (!response.ok) throw new Error('Local model request failed');
+    const data = await response.json();
+    const translatedText = String(data.response || '').trim();
+    if (!translatedText) throw new Error('The language model returned an empty translation.');
+    return res.json({ translatedText, sourceLanguage, targetLanguage, model: OLLAMA_MODEL });
+  } catch (error) {
+    const message = error?.name === 'AbortError' ? 'Translation timed out. Try a shorter passage.' : 'Translator requires Ollama to be running with the configured local model. Start Ollama and pull the configured model.';
+    return res.status(503).json({ error: message });
+  } finally { clearTimeout(timeout); }
+});
+
 app.post('/api/compare', (req, res) => {
   const { text, synonymLevel = 2, frozenWords = [], seedOffset = 0 } = req.body || {};
   const modes = ['Standard', 'Fluency', 'Natural', 'Formal', 'Academic', 'Creative'];
