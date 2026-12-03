@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import uuid
 from datetime import datetime, timezone
@@ -78,7 +79,7 @@ def add_example(
 
 def import_csv(content: str, text_column: str = "text", label_column: str = "label",
                input_column: str = "input", output_column: str = "output") -> dict[str, int]:
-    reader = csv.DictReader(content.splitlines())
+    reader = csv.DictReader(io.StringIO(content))
     fields = set(reader.fieldnames or [])
     if text_column not in fields or label_column not in fields:
         raise ValueError(f"CSV must contain '{text_column}' and '{label_column}' columns.")
