@@ -96,7 +96,8 @@ export default function AcademicWorkspace() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [docBusy, setDocBusy] = useState(false);
   const [docMessage, setDocMessage] = useState('');
-  const [batchOperation, setBatchOperation] = useState<'extract' | 'rewrite'>('extract');\n  const [batchResults, setBatchResults] = useState<BatchResult[]>([]);
+  const [batchOperation, setBatchOperation] = useState<'extract' | 'rewrite'>('extract');
+  const [batchResults, setBatchResults] = useState<BatchResult[]>([]);
   const [style, setStyle] = useState('Harvard');
   const [type, setType] = useState('Journal article');
   const [fields, setFields] = useState({ author: '', year: '', title: '', publication: '', edition: '', doi: '', url: '', access: '' });
