@@ -139,6 +139,7 @@ def analyse_style(text: str) -> dict:
     }
 
 def refine_all_modes(text: str, model: str | None = None) -> dict:
+    source_diagnostic = analyse_style(text)
     adapter = ollama.OllamaAdapter(host=settings.ollama_host, model=model or settings.ollama_model)
     masked, protected = ollama._protect_spans(text, WritingConfig())
     outputs = {}
@@ -158,5 +159,50 @@ def refine_all_modes(text: str, model: str | None = None) -> dict:
         )
         output = adapter.run_task(prompt, max_tokens=min(4096, max(512, len(text.split()) * 4 + 256)))
         outputs[mode] = ollama._restore_spans(output, protected.copy())
-    return {"versions": outputs, "model": model or settings.ollama_model,
-        "review_note": "Select the version that best reflects your argument. Verify claims, citations and interpretations. No detector score or authorship outcome is guaranteed."}
+    mode_summaries = {}
+    source_metrics = source_diagnostic["metrics"]
+    for mode, revised_text in outputs.items():
+        revised_metrics = analyse_style(revised_text)["metrics"]
+        mode_summaries[mode] = {
+            "average_sentence_length": {
+                "before": source_metrics["average_sentence_length"],
+                "after": revised_metrics["average_sentence_length"],
+            },
+            "maximum_sentence_length": {
+                "before": source_metrics["maximum_sentence_length"],
+                "after": revised_metrics["maximum_sentence_length"],
+            },
+            "complex_sentence_count": {
+                "before": source_metrics["complex_sentence_count"],
+                "after": revised_metrics["complex_sentence_count"],
+            },
+            "function_word_ratio": {
+                "before": source_metrics["function_word_ratio"],
+                "after": revised_metrics["function_word_ratio"],
+            },
+            "abstract_noun_suffix_ratio": {
+                "before": source_metrics["abstract_noun_suffix_ratio"],
+                "after": revised_metrics["abstract_noun_suffix_ratio"],
+            },
+            "transition_density_per_100_words": {
+                "before": source_metrics["transition_density_per_100_words"],
+                "after": revised_metrics["transition_density_per_100_words"],
+            },
+        }
+    summary_note = (
+        "These before-and-after measures describe observable style changes only. "
+        "They do not measure or guarantee a reduction in AI-detector scores. "
+        "Human review remains necessary for evidence, argument, citations and voice."
+    )
+    return {
+        "part_1_diagnostic": source_diagnostic,
+        "part_2_versions": outputs,
+        "part_3_stylometric_summary": mode_summaries,
+        "versions": outputs,
+        "model": model or settings.ollama_model,
+        "review_note": (
+            "Select the version that best reflects your argument. Verify claims, citations "
+            "and interpretations. No detector score or authorship outcome is guaranteed. "
+            + summary_note
+        ),
+    }
