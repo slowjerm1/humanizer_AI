@@ -306,7 +306,7 @@ app.post('/api/translate', async (req, res) => {
     const response = await fetch(OLLAMA_URL, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
       body: JSON.stringify({ model: OLLAMA_MODEL,
-        prompt: 'Translate the following text from ' + (sourceLanguage === 'auto' ? 'the detected source language' : sourceLanguage) + ' into ' + targetLanguage + '. Return only the translation. Preserve meaning, names, numbers, formatting, paragraph breaks and citations. Do not summarise or add commentary.\\n\\n' + text,
+        prompt: 'Translate the following text from ' + (sourceLanguage === 'auto' ? 'the detected source language' : sourceLanguage) + ' into ' + targetLanguage + '. Return only the translation. Preserve meaning, names, numbers, formatting, paragraph breaks and citations. Do not summarise or add commentary.\n\n' + text,
         stream: false }),
     });
     if (!response.ok) throw new Error('Local model request failed');
