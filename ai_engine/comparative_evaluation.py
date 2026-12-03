@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import time
 from collections import Counter
-from typing import Callable
+from collections.abc import Callable
 
 from ai_engine.evaluation import text_metrics
 from ai_engine.quality import quality_check
