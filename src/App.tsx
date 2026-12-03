@@ -407,6 +407,51 @@ export default function App() {
     }
   };
 
+  const runTranslation = async () => {
+    if (!toolInput.trim() || !targetLanguage.trim()) return;
+    setToolLoading(true); setEditorialError(''); setTranslationResult('');
+    try {
+      const response = await fetch('/api/v1/tools/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, target_language: targetLanguage }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Translation failed. Check the local writing model.');
+      setTranslationResult(data.text || '');
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Translation failed.'); }
+    finally { setToolLoading(false); }
+  };
+
+  const runEditorialScan = async () => {
+    if (!toolInput.trim()) return;
+    setToolLoading(true); setEditorialError(''); setSentenceRevisions({});
+    try {
+      const options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput }) };
+      const responses = await Promise.all([fetch('/api/v1/tools/academic-scan', options), fetch('/api/v1/tools/scan-writing-patterns', options)]);
+      const academic = await responses[0].json(); const patterns = await responses[1].json();
+      if (!responses[0].ok) throw new Error(academic.detail || 'Academic scan failed.');
+      if (!responses[1].ok) throw new Error(patterns.detail || 'Sentence scan failed.');
+      setAcademicScan(academic); setPatternItems(patterns.items || []);
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Editorial scan failed.'); }
+    finally { setToolLoading(false); }
+  };
+
+  const rewriteFlaggedSentence = async (item: { id: string; text: string }) => {
+    setEditorialBusy(item.id); setEditorialError('');
+    try {
+      const response = await fetch('/api/v1/tools/refine', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: item.text, task: editorialMode }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Rewrite failed. Check the local writing model.');
+      setSentenceRevisions((current) => ({ ...current, [item.id]: data.text || '' }));
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Sentence rewrite failed.'); }
+    finally { setEditorialBusy(null); }
+  };
+
+  const applySentenceRevision = (item: { id: string; text: string }) => {
+    const revised = sentenceRevisions[item.id]; if (!revised) return;
+    const index = toolInput.indexOf(item.text);
+    if (index < 0) { setEditorialError('The source sentence changed. Run the scan again.'); return; }
+    setToolInput(toolInput.slice(0, index) + revised + toolInput.slice(index + item.text.length));
+    setSentenceRevisions({}); setAcademicScan(null); setPatternItems([]);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F9FA] text-[#222222]">
       {/* Top Navbar */}
