@@ -413,3 +413,7 @@ The rewrite prompt aims for an average sentence length of approximately 17–23 
 ### Important limitations
 
 The diagnostic does not calculate an AI-authorship probability. It does not assert that flagged phrases or writing patterns prove AI authorship. Some requested observations (such as "too perfect" flow or whether facts lack interpretation) require human editorial judgement and are explicitly marked for review. The tool does not promise to lower a third-party detector score or evade detection. Use it to improve clarity, specificity, argumentation and readability, then verify the revision against the original source.
+
+## Controlled writing-tool evaluation
+
+Use the [writing-tool benchmark protocol](docs/WRITING_TOOL_BENCHMARK.md) to compare HumaniseAI outputs with manually supplied results from other writing tools. The benchmark runs locally, exports JSON and CSV, and separates automated descriptive metrics from human judgements of meaning, grammar, clarity and factual accuracy. It does not access QuillBot or optimise AI-detector scores.
