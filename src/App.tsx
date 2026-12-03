@@ -535,6 +535,8 @@ export default function App() {
         const report = await detectorResponse.json();
         if (detectorResponse.ok) setAiResult(mapPythonDetection(report));
       }
+    } catch (error) {
+      setUiNotice(error instanceof Error ? error.message : 'Humanize and review failed. Check that the Python API is running.');
     } finally {
       setToolLoading(false);
     }
@@ -549,8 +551,11 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: toolInput }),
       });
-      setAssistantResult(await r.json());
-    } finally {
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || 'Writing analysis failed.');
+      setAssistantResult(data);
+    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Writing analysis failed.'); }
+    finally {
       setToolLoading(false);
     }
   };
@@ -564,8 +569,11 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: toolInput }),
       });
-      setGrammarResult(await r.json());
-    } finally {
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || 'Grammar check failed.');
+      setGrammarResult(data);
+    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Grammar check failed.'); }
+    finally {
       setToolLoading(false);
     }
   };
@@ -611,8 +619,11 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: toolInput, length: summaryLength }),
       });
-      setSummaryResult(await r.json());
-    } finally {
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || 'Summarization failed.');
+      setSummaryResult(data);
+    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Summarization failed.'); }
+    finally {
       setToolLoading(false);
     }
   };
