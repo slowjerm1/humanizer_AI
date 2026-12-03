@@ -135,7 +135,7 @@ export default function AcademicWorkspace() {
         body: JSON.stringify({
           text: source,
           mode: 'academic',
-          custom_instructions: [INSTRUCTIONS[action], custom.trim()].filter(Boolean).join('\\n\\nAdditional user instructions: '),
+          custom_instructions: [INSTRUCTIONS[action], custom.trim()].filter(Boolean).join('\n\nAdditional user instructions: '),
           rewrite_level: 'balanced',
           language: 'british_english',
           preserve_meaning: true,
