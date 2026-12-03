@@ -181,17 +181,20 @@ export default function AcademicWorkspace() {
 
   async function uploadBatch(files: FileList | null) {
     if (!files?.length) return;
-    setDocBusy(true); setDocMessage('');
+    setDocBusy(true); setDocMessage(''); setBatchResults([]);
     try {
       const form = new FormData();
       Array.from(files).forEach(file => form.append('files', file));
       form.append('operation', batchOperation);
-      form.append('mode', 'human_written');
+      form.append('mode', 'academic');
       const response = await fetch('/api/v1/documents/batch', { method: 'POST', body: form });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'Batch document processing failed');
-      const results = Array.isArray(data.results) ? data.results : [];
-      setDocMessage(`Processed ${results.length} document(s) using ${batchOperation}.`);
+      const results: BatchResult[] = Array.isArray(data.results) ? data.results : [];
+      setBatchResults(results);
+      const succeeded = results.filter(item => item.status === 'ok').length;
+      const failed = results.length - succeeded;
+      setDocMessage(`${succeeded} document(s) succeeded; ${failed} failed. Operation: ${batchOperation}.`);
       await loadDocuments();
     } catch (error) {
       setDocMessage(error instanceof Error ? error.message : 'Batch processing failed');
