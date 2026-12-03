@@ -1,5 +1,7 @@
 """Local-only paraphrasing and writing refinement."""
 
+# ruff: noqa: I001
+
 from __future__ import annotations
 
 import re
