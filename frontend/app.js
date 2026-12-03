@@ -278,6 +278,20 @@ async function generateAllRefinements() {
       method: "POST",
       body: { text, llm_model: $("#local-llm-model")?.value.trim() || null },
     });
+    const diagnostic = result.part_1_diagnostic;
+    if (diagnostic) {
+      $("#full-diagnostic-notice").textContent = diagnostic.notice;
+      $("#full-diagnostic-checks").innerHTML = diagnostic.checks.map((item) => `
+        <div class="check-row"><strong>${esc(item.name)}</strong> <span class="badge">${esc(item.severity)}</span>
+          <p>${esc(item.explanation)}</p>
+          ${item.evidence?.length ? `<ul>${item.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+        </div>`).join("");
+      $("#full-diagnostic-phrases").innerHTML = diagnostic.flagged_phrases.length
+        ? diagnostic.flagged_phrases.map((p) => `<span class="badge">${esc(p)}</span>`).join(" ")
+        : "<p>No phrases from the current review list were found.</p>";
+      $("#full-diagnostic-stats").innerHTML = Object.entries(diagnostic.stylometric_observations)
+        .map(([key, value]) => `<div class="check-row"><strong>${esc(key.replaceAll("_", " "))}</strong><p>${esc(value)}</p></div>`).join("");
+    }
     const labels = {
       academic: "Mode 1 — Academic (Journal-Ready)",
       formal: "Mode 2 — Formal (Institutional / Policy)",
@@ -285,13 +299,23 @@ async function generateAllRefinements() {
       concise: "Mode 4 — Concise Academic",
       expanded_analytical: "Mode 5 — Expanded Analytical",
     };
-    $("#multi-refine-output").innerHTML = Object.entries(result.versions).map(([key, value]) => `
+    const summary = result.part_3_stylometric_summary || {};
+    const summaryHtml = `<div class="panel"><h3>Part 3 — Stylometric improvement summary</h3>
+      <p class="hint">${esc(result.review_note)}</p>
+      ${Object.entries(summary).map(([mode, measures]) => `
+        <h4>${esc(labels[mode] || mode)}</h4>
+        <div class="checks">${Object.entries(measures).map(([metric, values]) => `
+          <div class="check-row"><strong>${esc(metric.replaceAll("_", " "))}</strong>
+            <p>Before: ${esc(values.before)} · After: ${esc(values.after)}</p></div>`).join("")}</div>`).join("")}
+      </div>`;
+    const versionsHtml = Object.entries(result.versions).map(([key, value]) => `
       <div class="panel">
         <div class="panel-head"><h3>${esc(labels[key] || key)}</h3>
           <button class="btn small" data-copy-refinement="${esc(key)}">Copy</button></div>
         <textarea id="refinement-${esc(key)}" class="editor tall" readonly>${esc(value)}</textarea>
       </div>`).join("");
-    $("#multi-refine-status").textContent = result.review_note + " Model: " + result.model;
+    $("#multi-refine-output").innerHTML = summaryHtml + versionsHtml;
+    $("#multi-refine-status").textContent = "Part 1 — Diagnostic report completed. Part 2 — Five rewrite modes completed. Model: " + result.model;
   } catch (error) {
     $("#multi-refine-status").textContent = error.message;
     toast(error.message);
