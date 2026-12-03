@@ -1,10 +1,11 @@
-"""HumaniseAI FastAPI application.
+"""HumaniseAI FastAPI API service.
+
+The React application is served by Express on port 3001. FastAPI provides
+Python API endpoints on port 8000 and does not serve the legacy frontend.
 
 Run locally with:
 
     uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
-
-The API and the local web interface are served from the same process.
 """
 
 from __future__ import annotations
@@ -91,6 +92,3 @@ for router in (
 ):
     app.include_router(router, prefix=settings.api_prefix)
 
-
-if FRONTEND_DIR.exists():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
