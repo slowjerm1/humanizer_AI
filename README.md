@@ -16,7 +16,7 @@ The architecture follows the supplied *Refined complete architecture for Humanis
 - **Quality assurance is explicit.** Citations, numbers, named entities, terminology, structure, readability and completeness are checked and flagged for human review.
 - **Local first.** SQLite, local files, no telemetry, no cloud dependency. Optional Ollama inference is restricted to localhost/loopback and falls back to the deterministic engine.
 
-The implementation is a modular monolith: distinct services behind a FastAPI application, with a local web interface and a CLI.
+The primary UI is Humanizer AI (React + Vite), built into dist/ and served by Express on port 3001. Express proxies /api/v1/* requests to the FastAPI service on port 8000. FastAPI is API-only; it no longer serves the legacy frontend/ interface.
 
 ## Features
 
@@ -427,3 +427,40 @@ The **Academic Document Scanner** workspace analyses complete TXT, DOCX and PDF 
 ### Sentence-level writing review
 
 The Humaniser Editor and Academic Document Scanner include sentence-level review cues for generic, repetitive, formulaic or dense wording. Flagged passages can be rewritten individually through the existing local refinement endpoint, previewed and applied without rewriting surrounding paragraphs. The tool refreshes its review after a change and does not optimise against AI-detector scores. See [docs/SENTENCE_LEVEL_WRITING_REVIEW.md](docs/SENTENCE_LEVEL_WRITING_REVIEW.md).
+
+## Application architecture (React + Express + FastAPI)
+
+The primary application UI is **Humanizer AI (React + Vite)**, built into `dist/` and served by Express:
+
+- **Web application:** http://localhost:3001
+- **Express host:** `0.0.0.0:3001`
+- **FastAPI backend:** http://127.0.0.1:8000 (API only; not a user-facing frontend)
+- **FastAPI API documentation:** http://127.0.0.1:8000/docs
+
+Express serves the React production build and forwards `/api/v1/*` requests to FastAPI. Existing Humanizer AI `/api/*` routes remain on Express. The previous FastAPI-served `frontend/` UI is no longer mounted.
+
+### Run locally
+
+Terminal 1 — FastAPI backend:
+```bash
+uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Terminal 2 — React + Express application:
+```bash
+npm install
+npm run build
+npm start
+```
+
+Open **http://localhost:3001**. For frontend development, use `npm run dev`; Vite runs on port 5173 and proxies API requests to Express on port 3001.
+
+Set `FASTAPI_URL` when Express and FastAPI run on different hosts. Do not expose FastAPI publicly when Express is the intended application entry point.
+
+### Docker
+
+```bash
+docker compose up --build
+```
+
+The compose configuration exposes only React + Express on port 3001. FastAPI remains on the internal Docker network at port 8000.
