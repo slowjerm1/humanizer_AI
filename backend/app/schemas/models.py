@@ -152,3 +152,10 @@ class TranslateRequest(LocalWritingToolRequest):
 
 class LocalContinueRequest(LocalWritingToolRequest):
     context: str = Field(default="", max_length=100_000)
+
+
+class RefineRequest(LocalWritingToolRequest):
+    task: str = Field(
+        default="natural",
+        pattern="^(paraphrase|natural|clarity|concise|formal|academic|simple)$",
+    )
