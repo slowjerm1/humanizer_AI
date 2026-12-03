@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai_engine.adapters import ollama
+import ai_engine.adapters.ollama as ollama
 from ai_engine.config import WritingConfig
 from backend.app.core.config import settings
 
