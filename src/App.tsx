@@ -252,7 +252,7 @@ export default function App() {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.detail || 'The selected writing mode failed.');
         const output = String(payload.text || '');
-        const originalWords = textToUse.trim().split(/\\s+/).filter(Boolean).length;
+        const originalWords = textToUse.trim().split(/\s+/).filter(Boolean).length;
         const outputWords = output.trim().split(/\\s+/).filter(Boolean).length;
         setResult({ tokens: [{ id: 'writing-mode-output', text: output, changed: output !== textToUse, changeType: 'structure' }], plainText: output, stats: { originalWords, paraphrasedWords: outputWords, changedCount: output === textToUse ? 0 : 1, changePercentage: output === textToUse ? 0 : 100, sentences: output.split(/[.!?]+/).filter((part: string) => part.trim()).length, characters: output.length } });
         return;
