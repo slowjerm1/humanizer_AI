@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from ai_engine.adapters.ollama import OllamaAdapter, _protect_spans, _restore_spans
+from ai_engine.adapters.ollama import (
+    _protect_spans,
+    _restore_spans,
+    OllamaAdapter,
+)
 from ai_engine.config import WritingConfig
 from backend.app.core.config import settings
 
