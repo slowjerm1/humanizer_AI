@@ -10,13 +10,11 @@ The API and the local web interface are served from the same process.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.v1 import (
     assistant,
@@ -32,9 +30,6 @@ from backend.app.api.v1 import (
 )
 from backend.app.core.config import settings
 from backend.app.database import db
-
-BASE_DIR = Path(__file__).resolve().parents[2]
-FRONTEND_DIR = BASE_DIR / "frontend"
 
 
 @asynccontextmanager
