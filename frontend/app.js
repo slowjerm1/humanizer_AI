@@ -234,6 +234,72 @@ async function analyseRefinementSource() {
   }
 }
 
+
+async function runFullStyleDiagnosis() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text before running the diagnostic.");
+  const button = $("#btn-full-diagnosis");
+  button.disabled = true;
+  $("#full-diagnostic-notice").textContent = "Analysing sentence structure, phrase patterns and stylometric features…";
+  try {
+    const report = await api("/tools/diagnose-style", {
+      method: "POST",
+      body: { text, llm_model: $("#local-llm-model")?.value.trim() || null },
+    });
+    $("#full-diagnostic-notice").textContent = report.notice;
+    $("#full-diagnostic-checks").innerHTML = report.checks.map((item) => `
+      <div class="check-row">
+        <strong>${esc(item.name)}</strong> <span class="badge">${esc(item.severity)}</span>
+        <p>${esc(item.explanation)}</p>
+        ${item.evidence?.length ? `<ul>${item.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+      </div>`).join("");
+    $("#full-diagnostic-phrases").innerHTML = report.flagged_phrases.length
+      ? report.flagged_phrases.map((p) => `<span class="badge">${esc(p)}</span>`).join(" ")
+      : "<p>No phrases from the current review list were found.</p>";
+    $("#full-diagnostic-stats").innerHTML = Object.entries(report.stylometric_observations)
+      .map(([key, value]) => `<div class="check-row"><strong>${esc(key.replaceAll("_", " "))}</strong><p>${esc(value)}</p></div>`).join("");
+  } catch (error) {
+    $("#full-diagnostic-notice").textContent = error.message;
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function generateAllRefinements() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text before generating the five versions.");
+  const button = $("#btn-refine-all");
+  button.disabled = true;
+  $("#multi-refine-status").textContent = "Generating five local versions. This may take several minutes on a local model…";
+  $("#multi-refine-output").innerHTML = "";
+  try {
+    const result = await api("/tools/refine-all", {
+      method: "POST",
+      body: { text, llm_model: $("#local-llm-model")?.value.trim() || null },
+    });
+    const labels = {
+      academic: "Mode 1 — Academic (Journal-Ready)",
+      formal: "Mode 2 — Formal (Institutional / Policy)",
+      natural_scholarly: "Mode 3 — Natural Scholarly (PhD Voice)",
+      concise: "Mode 4 — Concise Academic",
+      expanded_analytical: "Mode 5 — Expanded Analytical",
+    };
+    $("#multi-refine-output").innerHTML = Object.entries(result.versions).map(([key, value]) => `
+      <div class="panel">
+        <div class="panel-head"><h3>${esc(labels[key] || key)}</h3>
+          <button class="btn small" data-copy-refinement="${esc(key)}">Copy</button></div>
+        <textarea id="refinement-${esc(key)}" class="editor tall" readonly>${esc(value)}</textarea>
+      </div>`).join("");
+    $("#multi-refine-status").textContent = result.review_note + " Model: " + result.model;
+  } catch (error) {
+    $("#multi-refine-status").textContent = error.message;
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function simpleWrite(endpoint, inputId, outputId, qualityId) {
   const text = $(inputId).value;
   if (!text.trim()) return toast("Enter some text first.");
@@ -386,6 +452,17 @@ async function init() {
 }
 
 document.addEventListener("click", async (event) => {
+  const copyRefinement = event.target.closest("[data-copy-refinement]");
+  if (copyRefinement) {
+    const key = copyRefinement.dataset.copyRefinement;
+    const field = $(`#refinement-${CSS.escape(key)}`);
+    if (field) {
+      await navigator.clipboard.writeText(field.value);
+      toast("Refinement copied.");
+    }
+    return;
+  }
+
   const target = event.target.closest("button, [data-go]");
   if (!target) return;
   if (target.dataset.page) showPage(target.dataset.page);
@@ -431,7 +508,7 @@ $("#btn-tools-copy").addEventListener("click", async () => {
 $("#btn-detect").addEventListener("click", detect);
 $("#btn-compare").addEventListener("click", compare);
 $("#btn-paraphrase").addEventListener("click", refineWriting);
-$("#btn-analyse-refine").addEventListener("click", analyseRefinementSource);
+$("#btn-analyse-refine").addEventListener("click", analyseRefinementSource);\n$("#btn-full-diagnosis").addEventListener("click", runFullStyleDiagnosis);\n$("#btn-refine-all").addEventListener("click", generateAllRefinements);
 $("#btn-academic").addEventListener("click", () => simpleWrite("/academic", "#academic-input", "#academic-output", "#academic-quality"));
 $("#btn-copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText($("#write-output").value);
