@@ -302,13 +302,38 @@
     </section>
 
     <section id="page-paraphrase" class="page">
+      <div class="panel">
+        <div class="panel-head"><h2>Refine AI-assisted or overly polished writing</h2>
+          <span class="badge">Local Ollama</span></div>
+        <p class="hint">Improve clarity, flow, tone and natural expression while retaining your intended meaning. This is a writing-quality tool, not an AI-detector bypass. Detector estimates are uncertain and cannot prove authorship.</p>
+        <label for="refine-style">Refinement style</label>
+        <select id="refine-style">
+          <option value="natural">Natural and authentic</option>
+          <option value="paraphrase">Paraphrase</option>
+          <option value="clarity">Improve clarity</option>
+          <option value="concise">Make concise</option>
+          <option value="formal">Professional / formal</option>
+          <option value="academic">Academic refinement</option>
+          <option value="simple">Plain language</option>
+        </select>
+      </div>
       <div class="grid two">
-        <div class="panel"><div class="panel-head"><h2>Original</h2>
-          <button id="btn-paraphrase" class="btn primary small">Paraphrase</button></div>
-          <textarea id="paraphrase-input" class="editor tall" placeholder="Enter text to paraphrase…"></textarea></div>
-        <div class="panel"><div class="panel-head"><h2>Paraphrased</h2>
+        <div class="panel"><div class="panel-head"><h2>Original text</h2>
+          <button id="btn-analyse-refine" class="btn small">Analyse writing patterns</button></div>
+          <textarea id="paraphrase-input" class="editor tall" placeholder="Paste the passage you want to refine…"></textarea>
+          <div class="quick-actions">
+            <button id="btn-paraphrase" class="btn primary">Refine text locally</button>
+          </div></div>
+        <div class="panel"><div class="panel-head"><h2>Revised text</h2>
           <button class="btn small" data-copy="paraphrase-output">Copy</button></div>
-          <textarea id="paraphrase-output" class="editor tall" readonly></textarea></div>
+          <textarea id="paraphrase-output" class="editor tall" readonly placeholder="Your revised passage will appear here…"></textarea>
+          <p id="refine-status" class="hint"></p></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Writing-pattern analysis</h2>
+          <span id="refine-detection-label" class="badge">Not analysed</span></div>
+        <p id="refine-detection-disclaimer" class="hint">Analyse the source to see the platform's estimated pattern score and specific writing characteristics. This is not proof that a person or AI wrote the text.</p>
+        <div id="refine-detection-findings" class="findings"></div>
       </div>
     </section>
 
