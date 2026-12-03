@@ -65,6 +65,20 @@ def _chat(host: str, model: str, messages: list[dict], options: dict | None = No
 
 
 MODE_INSTRUCTIONS = {
+    WritingMode.JOURNAL: (
+        "Edit for a peer-reviewed journal manuscript. Use precise, economical scholarly prose; "
+        "make claims appropriately cautious; distinguish findings from interpretation; "
+        "retain the author's argument, methods, results, limitations, citations and terminology. "
+        "Do not invent evidence, references, statistics or journal requirements."
+    ),
+    WritingMode.LITERATURE_REVIEW: (
+        "Revise as a critical literature review, not a sequence of article summaries. "
+        "Where the supplied text supports it, synthesise and compare studies by theme, "
+        "identify agreements and disagreements, appraise stated methods and limitations, "
+        "evaluate the strength and relevance of evidence, and articulate evidenced gaps. "
+        "Do not invent studies, findings, methodological weaknesses, citations or research gaps. "
+        "Preserve all author-date citations and distinguish evidence from interpretation."
+    ),
     WritingMode.HUMAN_WRITTEN: (
         "Rewrite the text so it sounds naturally human-written. "
         "Vary sentence length and rhythm, reduce formulaic academic phrasing, "
