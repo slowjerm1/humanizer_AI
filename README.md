@@ -95,7 +95,7 @@ Install Ollama separately and pull a model supported by your machine. For exampl
 ollama pull qwen2.5:7b
 ```
 
-Configure the Python adapter with environment variables (or copy `.env.example` to `.env` and load it in your shell):
+Copy `.env.example` to `.env`. FastAPI loads these Python settings automatically through `python-dotenv`:
 
 ```env
 HUMANISEAI_OLLAMA_HOST=http://127.0.0.1:11434
@@ -126,7 +126,7 @@ For each training pair, provide:
 - `input`: the instruction or source text given to the model;
 - `output`: the reviewed target response.
 
-Use **Export Ollama JSONL** to download chat-format records containing user and assistant messages. This prepares data for a compatible fine-tuning or adapter-training toolchain. **Ollama itself does not train model weights from this JSONL file.** Use an appropriate external local training runtime (for example, an adapter/LoRA workflow supported by the chosen base model), validate the resulting model, and then import or register the resulting model with Ollama. The exported data stays local unless you choose to move it.
+Use **Export Ollama JSONL** to download chat-format records containing user and assistant messages. This prepares data for a compatible local fine-tuning or adapter-training toolchain. **Ollama itself does not train model weights from this JSONL file.** Use a separate training runtime that supports the chosen base model (for example, a compatible LoRA/QLoRA workflow), validate and convert the resulting model to a format supported by Ollama, then register it with Ollama. The exported data stays local unless you choose to move it.
 
 ### API endpoints
 
