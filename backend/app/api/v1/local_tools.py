@@ -7,10 +7,11 @@ from fastapi import APIRouter, HTTPException
 from backend.app.schemas.models import (
     LocalContinueRequest,
     LocalWritingToolRequest,
+    RefineRequest,
     SummarizeRequest,
     TranslateRequest,
 )
-from backend.app.services import local_writing_tools
+from backend.app.services import local_writing_tools, refinement_service
 
 router = APIRouter(tags=["local-writing-tools"])
 
@@ -53,5 +54,15 @@ async def continue_text(payload: LocalContinueRequest) -> dict:
         local_writing_tools.continue_text,
         payload.text,
         payload.context,
+        payload.llm_model,
+    )
+
+
+@router.post("/tools/refine")
+async def refine(payload: RefineRequest) -> dict:
+    return _run(
+        refinement_service.refine_text,
+        payload.text,
+        payload.task,
         payload.llm_model,
     )
