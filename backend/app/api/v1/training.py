@@ -56,7 +56,10 @@ async def import_dataset(
 ) -> dict:
     if not (file.filename or "").lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Upload a CSV file.")
-    content = (await file.read()).decode("utf-8-sig")
+    try:
+        content = (await file.read()).decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded.") from exc
     try:
         result = import_csv(content, text_column, label_column, input_column, output_column)
     except ValueError as exc:
