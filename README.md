@@ -32,7 +32,7 @@ The browser talks to Vite on port **5173**. Vite proxies existing `/api/*` route
 
 ## Quick start
 
-Requirements: Node.js 20+, Python 3.10+, and (optionally) Ollama.
+Requirements: Node.js 22+, Python 3.10+, and (optionally) Ollama.
 
 ### 1. Install Python dependencies
 
