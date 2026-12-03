@@ -136,10 +136,75 @@
     return true;
   }
 
+
+  function mountEditorReview() {
+    const editor=document.querySelector("#page-editor");
+    const surface=document.querySelector("#editor-surface");
+    const aside=editor?.querySelector(".insight-column");
+    if(!editor || !surface || !aside || editor.querySelector("#editor-pattern-review"))return false;
+    const toolbar=editor.querySelector(".doc-actions");
+    const scanButton=document.createElement("button");
+    scanButton.id="btn-editor-pattern-scan"; scanButton.className="btn small";
+    scanButton.textContent="Scan writing patterns"; toolbar?.append(scanButton);
+    const panel=document.createElement("div");
+    panel.id="editor-pattern-review"; panel.className="panel";
+    panel.innerHTML=`<div class="panel-head"><h2>Writing-pattern review</h2><span id="editor-pattern-count" class="badge">Not scanned</span></div>
+      <p class="hint">Highlights generic, repetitive or dense wording for editorial review. This is separate from the authorship classifier and does not predict external detector results.</p>
+      <div id="editor-pattern-items" class="pattern-items"><p class="muted">Select Scan writing patterns to review this draft.</p></div>
+      <p id="editor-pattern-status" class="hint" aria-live="polite"></p>`;
+    const plagiarism=aside.querySelector("#btn-editor-plagiarism")?.closest(".panel");
+    if(plagiarism) aside.insertBefore(panel,plagiarism); else aside.append(panel);
+    let results=[];
+    const status=message=>panel.querySelector("#editor-pattern-status").textContent=message;
+    const scan=async()=>{
+      const text=surface.innerText.trim();
+      if(!text){status("Write or paste a draft first.");return;}
+      scanButton.disabled=true;status("Scanning writing patterns…");
+      try{
+        const report=await request("/tools/scan-writing-patterns",{text});
+        results=report.items||[];
+        surface.querySelectorAll(".sentence").forEach(node=>{
+          node.classList.toggle("pattern-flag",results.some(item=>item.text===node.textContent.trim()));
+        });
+        panel.querySelector("#editor-pattern-count").textContent=`${results.length} passage(s)`;
+        panel.querySelector("#editor-pattern-items").innerHTML=results.length?results.map((item,index)=>`
+          <article class="pattern-item"><div class="pattern-item-head"><strong>Passage ${index+1}</strong><span class="badge review">Review</span></div>
+          <p>${esc(item.text)}</p><div class="pattern-reasons">${item.reasons.map(reason=>`<span class="pattern-reason">${esc(reason)}</span>`).join("")}</div>
+          <p class="hint">${esc(item.action)}</p><button class="btn small primary" data-editor-pattern-rewrite="${index}">Rewrite passage</button></article>`).join(""):'<p class="muted">No passages matched the current editorial review rules.</p>';
+        status(report.notice);
+      }catch(error){status(error.message);}
+      finally{scanButton.disabled=false;}
+    };
+    scanButton.addEventListener("click",scan);
+    panel.addEventListener("click",async event=>{
+      const button=event.target.closest("[data-editor-pattern-rewrite]");
+      if(!button)return;
+      const item=results[Number(button.dataset.editorPatternRewrite)];
+      if(!item)return;
+      button.disabled=true;status("Generating a local editorial suggestion…");
+      try{
+        const result=await request("/tools/refine",{text:item.text,task:"natural"});
+        const current=surface.innerText;
+        const start=current.indexOf(item.text);
+        if(start<0){status("The draft changed after scanning. Scan again before rewriting.");return;}
+        const revised=current.slice(0,start)+result.text+current.slice(start+item.text.length);
+        surface.textContent=revised;
+        panel.querySelector("#editor-pattern-count").textContent="Draft updated";
+        status("Passage replaced. Run Analyse draft and Scan writing patterns to refresh all diagnostics.");
+        editor.querySelector("#btn-editor-analyse")?.click();
+        setTimeout(scan,0);
+      }catch(error){status(error.message);}
+      finally{button.disabled=false;}
+    });
+    return true;
+  }
+
   function start(){
-    if(mount())return;
+    mount();
+    mountEditorReview();
     const observer=new MutationObserver(()=>{
-      if(mount())observer.disconnect();
+      mount();
+      mountEditorReview();
     });
     observer.observe(document.body,{childList:true,subtree:true});
   }
