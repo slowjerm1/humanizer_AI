@@ -7,11 +7,12 @@ from fastapi import APIRouter, HTTPException
 from backend.app.schemas.models import (
     LocalContinueRequest,
     LocalWritingToolRequest,
+    QualityRequest,
     RefineRequest,
     SummarizeRequest,
     TranslateRequest,
 )
-from backend.app.services import local_writing_tools, refinement_service, style_diagnostics
+from backend.app.services import academic_document_review, local_writing_tools, refinement_service, style_diagnostics
 
 router = APIRouter(tags=["local-writing-tools"])
 
@@ -80,3 +81,15 @@ async def refine_all(payload: LocalWritingToolRequest) -> dict:
         payload.text,
         payload.llm_model,
     )
+
+@router.post("/tools/academic-scan")
+async def academic_scan(payload: LocalWritingToolRequest) -> dict:
+    """Run a complete deterministic academic writing and evidence-review scan."""
+    return academic_document_review.scan_academic_document(payload.text)
+
+
+@router.post("/tools/preservation-check")
+async def preservation_check(payload: QualityRequest) -> dict:
+    """Compare protected content in original and revised research text."""
+    return academic_document_review.compare_preservation(payload.original, payload.revised)
+
