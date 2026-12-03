@@ -39,6 +39,7 @@ const PAGE_TITLES = {
   dashboard: ["Dashboard", "Local writing, detection and quality assurance"],
   editor: ["Humaniser Editor", "Competitor-style editor: highlighted tells, score card and one-click fixes"],
   writing: ["AI Writing Studio", "Generate and transform text with configurable modes"],
+  "writing-tools": ["Writing Tools", "Grammar, summaries, translation and continuation using local AI"],
   detector: ["AI Detector", "Independent linguistic analysis with uncertainty"],
   paraphrase: ["Paraphrasing", "Sentence and paragraph rewriting"],
   academic: ["Academic Writing", "Scholarly refinement with citation protection"],
@@ -76,6 +77,8 @@ function writingPayload(text) {
     preserve_citations: $("#preserve-citations").checked,
     preserve_structure: $("#preserve-structure").checked,
     preserve_technical_terms: $("#preserve-terms").checked,
+    use_local_llm: $("#use-local-llm").checked,
+    llm_model: $("#local-llm-model").value.trim() || null,
     seed: Number($("#write-seed").value || 42),
   };
 }
@@ -108,11 +111,43 @@ async function transform() {
     const status = result.quality.summary.status;
     $("#quality-status").className = `badge ${status === "pass" ? "pass" : status === "fail" ? "fail" : "review"}`;
     $("#quality-status").textContent = status.toUpperCase();
-    $("#quality-summary").textContent = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms${result.cached ? " · cached" : ""}`;
+    const qualitySummary = `${result.quality.summary.warnings} warning(s), ${result.quality.summary.errors} error(s) · ${result.duration_ms} ms${result.cached ? " · cached" : ""}`;
+    $("#quality-summary").textContent = result.warnings && result.warnings.length
+      ? qualitySummary + " · " + result.warnings.join(" · ")
+      : qualitySummary;
     renderQuality($("#quality-checks"), result.quality);
     $("#changes-table").innerHTML = renderChanges(result.changes);
   } catch (error) { toast(error.message); }
   finally { $("#btn-transform").disabled = false; }
+}
+
+async function runLocalTool(task) {
+  const text = $("#tools-input").value.trim();
+  if (!text) return toast("Enter text first.");
+  const model = $("#local-llm-model")?.value.trim() || null;
+  const routes = {
+    grammar: ["/tools/grammar", { text, llm_model: model }],
+    summarize: ["/tools/summarize", { text, length: $("#tools-summary-length").value, llm_model: model }],
+    translate: ["/tools/translate", { text, target_language: $("#tools-target-language").value.trim(), llm_model: model }],
+    continue: ["/tools/continue", { text, context: $("#tools-context").value, llm_model: model }],
+  };
+  if (task === "translate" && !routes.translate[1].target_language) {
+    return toast("Enter the target language.");
+  }
+  const button = document.getElementById("btn-tool-" + task);
+  if (button) button.disabled = true;
+  $("#tools-status").textContent = "Running locally. This may take a few moments…";
+  try {
+    const [endpoint, body] = routes[task];
+    const result = await api(endpoint, { method: "POST", body });
+    $("#tools-output").value = result.text;
+    $("#tools-status").textContent = result.task.toUpperCase() + " · " + result.model + " · " + result.review_note;
+  } catch (error) {
+    $("#tools-status").textContent = error.message;
+    toast(error.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 async function detect() {
@@ -148,6 +183,145 @@ async function detect() {
     $("#detect-disclaimer").textContent = `${report.disclaimer} Confidence interval: ${report.uncertainty.lower_bound}–${report.uncertainty.upper_bound}.`;
   } catch (error) { toast(error.message); }
   finally { $("#btn-detect").disabled = false; }
+}
+
+async function refineWriting() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text to refine.");
+  const button = $("#btn-paraphrase");
+  button.disabled = true;
+  $("#refine-status").textContent = "Refining with the local Ollama model…";
+  try {
+    const result = await api("/tools/refine", {
+      method: "POST",
+      body: {
+        text,
+        task: $("#refine-style").value,
+        llm_model: $("#local-llm-model")?.value.trim() || null,
+      },
+    });
+    $("#paraphrase-output").value = result.text;
+    $("#refine-status").textContent = `${result.task.toUpperCase()} · ${result.model} · ${result.review_note}`;
+  } catch (error) {
+    $("#refine-status").textContent = error.message;
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function analyseRefinementSource() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text to analyse.");
+  const button = $("#btn-analyse-refine");
+  button.disabled = true;
+  $("#refine-detection-label").textContent = "Analysing…";
+  try {
+    const report = await api("/detect", { method: "POST", body: { text } });
+    $("#refine-detection-label").textContent =
+      `${report.score.toFixed(0)}% · ${report.category} · ${report.uncertainty.confidence} confidence`;
+    $("#refine-detection-disclaimer").textContent =
+      `${report.disclaimer} These are model estimates, not proof of authorship. A polished or formulaic style can occur in human writing too.`;
+    const items = report.analysis || [];
+    $("#refine-detection-findings").innerHTML = items.length
+      ? items.map((item) => `<div class="finding"><strong>${esc(item.title || item.category || "Writing characteristic")}</strong><p>${esc(item.text || item.description || "")}</p>${item.example ? `<blockquote>${esc(item.example)}</blockquote>` : ""}</div>`).join("")
+      : '<p class="muted">No specific pattern findings were returned for this passage.</p>';
+  } catch (error) {
+    $("#refine-detection-label").textContent = "Analysis unavailable";
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+
+async function runFullStyleDiagnosis() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text before running the diagnostic.");
+  const button = $("#btn-full-diagnosis");
+  button.disabled = true;
+  $("#full-diagnostic-notice").textContent = "Analysing sentence structure, phrase patterns and stylometric features…";
+  try {
+    const report = await api("/tools/diagnose-style", {
+      method: "POST",
+      body: { text, llm_model: $("#local-llm-model")?.value.trim() || null },
+    });
+    $("#full-diagnostic-notice").textContent = report.notice;
+    $("#full-diagnostic-checks").innerHTML = report.checks.map((item) => `
+      <div class="check-row">
+        <strong>${esc(item.name)}</strong> <span class="badge">${esc(item.severity)}</span>
+        <p>${esc(item.explanation)}</p>
+        ${item.evidence?.length ? `<ul>${item.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+      </div>`).join("");
+    $("#full-diagnostic-phrases").innerHTML = report.flagged_phrases.length
+      ? report.flagged_phrases.map((p) => `<span class="badge">${esc(p)}</span>`).join(" ")
+      : "<p>No phrases from the current review list were found.</p>";
+    $("#full-diagnostic-stats").innerHTML = Object.entries(report.stylometric_observations)
+      .map(([key, value]) => `<div class="check-row"><strong>${esc(key.replaceAll("_", " "))}</strong><p>${esc(value)}</p></div>`).join("");
+  } catch (error) {
+    $("#full-diagnostic-notice").textContent = error.message;
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function generateAllRefinements() {
+  const text = $("#paraphrase-input").value.trim();
+  if (!text) return toast("Paste text before generating the five versions.");
+  const button = $("#btn-refine-all");
+  button.disabled = true;
+  $("#multi-refine-status").textContent = "Generating five local versions. This may take several minutes on a local model…";
+  $("#multi-refine-output").innerHTML = "";
+  try {
+    const result = await api("/tools/refine-all", {
+      method: "POST",
+      body: { text, llm_model: $("#local-llm-model")?.value.trim() || null },
+    });
+    const diagnostic = result.part_1_diagnostic;
+    if (diagnostic) {
+      $("#full-diagnostic-notice").textContent = diagnostic.notice;
+      $("#full-diagnostic-checks").innerHTML = diagnostic.checks.map((item) => `
+        <div class="check-row"><strong>${esc(item.name)}</strong> <span class="badge">${esc(item.severity)}</span>
+          <p>${esc(item.explanation)}</p>
+          ${item.evidence?.length ? `<ul>${item.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+        </div>`).join("");
+      $("#full-diagnostic-phrases").innerHTML = diagnostic.flagged_phrases.length
+        ? diagnostic.flagged_phrases.map((p) => `<span class="badge">${esc(p)}</span>`).join(" ")
+        : "<p>No phrases from the current review list were found.</p>";
+      $("#full-diagnostic-stats").innerHTML = Object.entries(diagnostic.stylometric_observations)
+        .map(([key, value]) => `<div class="check-row"><strong>${esc(key.replaceAll("_", " "))}</strong><p>${esc(value)}</p></div>`).join("");
+    }
+    const labels = {
+      academic: "Mode 1 — Academic (Journal-Ready)",
+      formal: "Mode 2 — Formal (Institutional / Policy)",
+      natural_scholarly: "Mode 3 — Natural Scholarly (PhD Voice)",
+      concise: "Mode 4 — Concise Academic",
+      expanded_analytical: "Mode 5 — Expanded Analytical",
+    };
+    const summary = result.part_3_stylometric_summary || {};
+    const summaryHtml = `<div class="panel"><h3>Part 3 — Stylometric improvement summary</h3>
+      <p class="hint">${esc(result.review_note)}</p>
+      ${Object.entries(summary).map(([mode, measures]) => `
+        <h4>${esc(labels[mode] || mode)}</h4>
+        <div class="checks">${Object.entries(measures).map(([metric, values]) => `
+          <div class="check-row"><strong>${esc(metric.replaceAll("_", " "))}</strong>
+            <p>Before: ${esc(values.before)} · After: ${esc(values.after)}</p></div>`).join("")}</div>`).join("")}
+      </div>`;
+    const versionsHtml = Object.entries(result.versions).map(([key, value]) => `
+      <div class="panel">
+        <div class="panel-head"><h3>${esc(labels[key] || key)}</h3>
+          <button class="btn small" data-copy-refinement="${esc(key)}">Copy</button></div>
+        <textarea id="refinement-${esc(key)}" class="editor tall" readonly>${esc(value)}</textarea>
+      </div>`).join("");
+    $("#multi-refine-output").innerHTML = summaryHtml + versionsHtml;
+    $("#multi-refine-status").textContent = "Part 1 — Diagnostic report completed. Part 2 — Five rewrite modes completed. Model: " + result.model;
+  } catch (error) {
+    $("#multi-refine-status").textContent = error.message;
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function simpleWrite(endpoint, inputId, outputId, qualityId) {
@@ -244,8 +418,22 @@ async function loadHistory() {
 async function loadModels() {
   try {
     const status = await api("/models/status");
+    const local = status.local_llm || {};
+    const modelInput = $("#local-llm-model");
+    if (modelInput && !modelInput.value && local.default_model) modelInput.value = local.default_model;
+    const localPanel = document.createElement("div");
+    localPanel.className = "model-card";
+    localPanel.innerHTML = `<h3>Ollama local model</h3>
+      <dl>
+        <dt>Availability</dt><dd>${local.available ? "Available" : "Not running"}</dd>
+        <dt>Host</dt><dd>${esc(local.host || "127.0.0.1")}</dd>
+        <dt>Default model</dt><dd>${esc(local.default_model || "Not configured")}</dd>
+        <dt>Installed models</dt><dd>${esc((local.models || []).join(", ") || "No models detected")}</dd>
+        <dt>Privacy</dt><dd>Loopback only; no hosted inference</dd>
+      </dl>`;
     const card = (title, entries) => `<div class="model-card"><h3>${esc(title)}</h3><dl>${Object.entries(entries).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</dd>`).join("")}</dl></div>`;
     $("#models-status").innerHTML = card("Writing engine", status.writing_engine) + card("Detection engine", status.detection_engine) + card("Storage paths", status.paths);
+    $("#models-status").prepend(localPanel);
   } catch (error) { toast(error.message); }
 }
 
@@ -288,6 +476,17 @@ async function init() {
 }
 
 document.addEventListener("click", async (event) => {
+  const copyRefinement = event.target.closest("[data-copy-refinement]");
+  if (copyRefinement) {
+    const key = copyRefinement.dataset.copyRefinement;
+    const field = $(`#refinement-${CSS.escape(key)}`);
+    if (field) {
+      await navigator.clipboard.writeText(field.value);
+      toast("Refinement copied.");
+    }
+    return;
+  }
+
   const target = event.target.closest("button, [data-go]");
   if (!target) return;
   if (target.dataset.page) showPage(target.dataset.page);
@@ -320,9 +519,22 @@ document.addEventListener("click", async (event) => {
 });
 
 $("#btn-transform").addEventListener("click", transform);
+$("#btn-tool-grammar").addEventListener("click", () => runLocalTool("grammar"));
+$("#btn-tool-summary").addEventListener("click", () => runLocalTool("summarize"));
+$("#btn-tool-translate").addEventListener("click", () => runLocalTool("translate"));
+$("#btn-tool-continue").addEventListener("click", () => runLocalTool("continue"));
+$("#btn-tools-copy").addEventListener("click", async () => {
+  const value = $("#tools-output").value;
+  if (!value) return toast("There is no result to copy.");
+  await navigator.clipboard.writeText(value);
+  toast("Copied to clipboard.");
+});
 $("#btn-detect").addEventListener("click", detect);
 $("#btn-compare").addEventListener("click", compare);
-$("#btn-paraphrase").addEventListener("click", () => simpleWrite("/paraphrase", "#paraphrase-input", "#paraphrase-output"));
+$("#btn-paraphrase").addEventListener("click", refineWriting);
+$("#btn-analyse-refine").addEventListener("click", analyseRefinementSource);
+$("#btn-full-diagnosis").addEventListener("click", runFullStyleDiagnosis);
+$("#btn-refine-all").addEventListener("click", generateAllRefinements);
 $("#btn-academic").addEventListener("click", () => simpleWrite("/academic", "#academic-input", "#academic-output", "#academic-quality"));
 $("#btn-copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText($("#write-output").value);

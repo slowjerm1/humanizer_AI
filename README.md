@@ -3,7 +3,7 @@
 **Local AI writing and text intelligence platform.**
 HumaniseAI combines a configurable writing studio, an independent AI-likeness detector, comparison and quality-assurance tools, document processing, and a detector-robustness lab. It runs entirely on your machine.
 
-> **No third-party LLM.** The current release uses a deterministic transformation engine and a lexicon learned from human rewrites. It does not call OpenAI, Anthropic, Google, Hugging Face inference, or any other hosted model. No API keys are required.
+> **Local-only AI.** The built-in deterministic engine always works offline. You can optionally enable an open-weight model through Ollama running on the same computer for context-aware rewriting. The adapter accepts loopback addresses only; no cloud LLM APIs or API keys are used.
 
 ---
 
@@ -14,9 +14,9 @@ The architecture follows the supplied *Refined complete architecture for Humanis
 - **Human-Written mode is a writing mode**, not a detector or a separate application. It shares one engine with Academic, Formal, Simple, Flowing, Informal, Expand, Shorten, Paraphrase, Free and Standard modes.
 - **AI detection is an independent analytical operation.** It reports linguistic characteristics and uncertainty; it never claims proof of authorship and is not the objective of Human-Written mode.
 - **Quality assurance is explicit.** Citations, numbers, named entities, terminology, structure, readability and completeness are checked and flagged for human review.
-- **Local first.** SQLite, local files, no telemetry, no cloud dependency.
+- **Local first.** SQLite, local files, no telemetry, no cloud dependency. Optional Ollama inference is restricted to localhost/loopback and falls back to the deterministic engine.
 
-The implementation is a modular monolith: distinct services behind a FastAPI application, with a local web interface and a CLI.
+The primary UI is Humanizer AI (React + Vite), built into dist/ and served by Express on port 3001. Express proxies /api/v1/* requests to the FastAPI service on port 8000. FastAPI is API-only; it no longer serves the legacy frontend/ interface.
 
 ## Features
 
@@ -26,7 +26,8 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | Readiness Audit | Ranks the properties that make a draft read as machine-written (formulaic phrases, stock openers, uniform rhythm, elevated vocabulary, hedging, passive, contraction and repetition patterns) with a concrete editing action per finding |
 | Rewrite-and-verify coach | Rewrites, re-audits and repeats up to four passes, stopping on `clean`, `no_change`, `no_further_action` or budget, and returning every attempt with its before/after numbers |
 | Originality check | Local 8-gram comparison against sources you supply (pasted text or a folder of TXT/MD/DOCX/PDF), with located excerpts and an explicit "this never searches the web" scope note |
-| AI Writing Studio | Ten writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions |
+| AI Writing Studio | Eleven writing modes, rewrite intensity, writing level, tone, British/American convention, preservation controls, custom style instructions, optional local Ollama model |
+| Writing Tools | Local-model grammar correction, short/medium/detailed summaries, translation into a named language, and context-aware continuation |
 | Human-Written mode | Reduces formulaic phrasing, varies sentences, uses natural vocabulary and contractions while preserving meaning, citations and terminology |
 | Academic Writing | Academic register with citations, technical terms and qualifications protected |
 | Paraphrasing | Restructures clauses (not just words) while preserving meaning |
@@ -36,7 +37,7 @@ The implementation is a modular monolith: distinct services behind a FastAPI app
 | Document Studio | Import TXT/Markdown/DOCX/PDF, batch extraction, section-aware rewriting, export TXT/DOCX/PDF, optional local OCR |
 | Robustness Lab | RAID-style adversarial attacks for defensive detector evaluation |
 | History & Settings | Local session history, custom styles, browser defaults |
-| Model Management | Engine status, lexicon provenance, optional local detector training, OCR status |
+| Model Management | Engine status, installed local Ollama models, lexicon provenance, optional local detector training, OCR status |
 | Writing Evaluation | Side-by-side mode comparison on readability, sentence variation, formulaic phrasing and preservation checks |
 | Local storage layer | SQLite indexes plus a content-addressed file cache, automatic expiry/LRU eviction and one-command maintenance |
 
@@ -64,11 +65,45 @@ This downloads ASSET into `data/raw/asset`, aligns originals with their ten huma
 
 ### 3. Run the application
 
+The React + Express application is the only user-facing interface. FastAPI runs as its Python API service behind Express.
+
+Install the frontend dependencies once:
+
 ```bash
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+npm ci
 ```
 
-Open **http://localhost:8000** for the web interface and **http://localhost:8000/docs** for the OpenAPI documentation.
+In terminal 1, start FastAPI:
+
+```bash
+source .venv/bin/activate
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+In terminal 2, build and start the React + Express application:
+
+```bash
+npm run build
+npm start
+```
+
+Open **http://localhost:3001** for Humanizer AI. Express serves the production React build from `dist/` and proxies `/api/v1/*` requests to FastAPI on port 8000. FastAPI's API documentation is available at **http://localhost:8000/docs**; port 8000 does not serve a separate frontend.
+
+For frontend development with Vite and the Express API server:
+
+```bash
+npm run dev
+```
+
+This starts Express on port 3001 and Vite on port 5173; Vite proxies `/api/*` requests to Express.
+
+To run both services in containers:
+
+```bash
+docker compose up --build
+```
+
+Then open **http://localhost:3001**. Docker Compose exposes the React + Express application on port 3001 and keeps FastAPI on the internal container network at port 8000.
 
 ### 4. Use the CLI
 
@@ -162,7 +197,7 @@ The Humaniser Editor mirrors the workflow of commercial humanisers: select a sen
 | --- | --- |
 | Improve | Runs the coach loop on the selected sentence, shows the stop reason and the local before/after score |
 | Rewrite / Shorten | One deterministic pass through the shared rewrite engine at maximum intensity |
-| Continue writing | Returns three sentence openers, a scaffold, and a list of the evidence the draft is missing (no number, no named source, no example). No generative model runs locally, so it does not write the paragraph for you |
+| Continue writing | Returns three sentence openers, a scaffold, and a list of the evidence the draft is missing (no number, no named source, no example). The editor action remains a scaffold; optional local generative rewriting is available separately in the AI Writing Studio |
 | Cite | Wraps the sentence as a quotation and adds an `(Author, Year, p. __)` placeholder, because rewriting a quote changes what someone said |
 | Check plagiarism | 8-gram overlap against the sources you supply, with excerpts and a word count for the longest run. It does not search the web and is not a plagiarism database |
 
@@ -186,6 +221,16 @@ python training/scripts/evaluate_detector.py data/detection/labelled.csv
 ```
 
 The CSV needs `text` and `label` columns (`human`/`ai` or `0`/`1`). Training uses scikit-learn logistic regression over the same linguistic features and stores honest holdout metrics in `models/detection_models/metadata.json`. No transformer is required.
+
+### Local writing tools
+
+The **Writing Tools** workspace exposes four additional Ollama-powered tasks: grammar correction, short/medium/detailed summarisation, translation into a specified language, and context-aware continuation. These endpoints require a running local Ollama model; unlike the main rewrite endpoint, they do not silently substitute deterministic output when the model is unavailable. They are available at `POST /api/v1/tools/grammar`, `/tools/summarize`, `/tools/translate` and `/tools/continue`. Grammar correction protects selected citations and factual spans and rejects output if protected placeholders are lost. Summaries and translations are not semantically guaranteed; review them before use.
+
+### Optional local generative writing model
+
+Install Ollama, download a local model (for example `ollama pull qwen2.5:7b`), then enable **Use Ollama on this computer** in the AI Writing Studio. The adapter protects citations, numerical expressions, URLs, acronyms and selected named entities before inference, restores them after rewriting, and applies the existing quality checks. If a protected span or critical QA check fails, the model output is rejected and the deterministic engine is used. Inference is limited to loopback addresses; remote Ollama hosts are deliberately blocked.
+
+See [docs/LOCAL_LLM.md](docs/LOCAL_LLM.md) for installation, model selection, API usage, privacy and troubleshooting.
 
 ## Detector robustness (defensive research)
 
@@ -325,7 +370,7 @@ ai_engine/             Shared writing engine, configuration, lexicon, transforms
 detection_engine/      Features, heuristic scoring, optional classifier, reports
 document_processing/   TXT/DOCX/PDF extraction, export, segmentation
 backend/app/           FastAPI application
-  api/v1/              Writing, detection, comparison, documents, history, models
+  api/v1/              Writing, local writing tools, detection, comparison, documents, history, models
   services/            Writing, detection, comparison, quality, documents, history, cache
   database/            SQLite schema, tuned connections and persistence
 frontend/              Local single-page web interface (no build step); editor.js is the Humaniser Editor
@@ -340,6 +385,8 @@ docs/                  Architecture and data documentation
 ```bash
 pytest
 ruff check ai_engine detection_engine document_processing backend tests training
+node --check frontend/app.js
+node --check frontend/editor.js
 ```
 
 The suite covers text utilities, mode behaviour, preservation guarantees, determinism, all ten RAID attacks, detection features and uncertainty, quality checks, lexicon construction, writing-mode evaluation, batch document processing, PDF reports, the cache (round-trip, expiry, LRU eviction, key safety), storage maintenance endpoints, memoisation equivalence, long-document index continuity, batch ordering/error isolation, **mode distinctness (every mode must produce different output)**, register vocabulary, inflection and article agreement, marker de-duplication, blocklisted learned pairs, and the full HTTP API, the readiness audit, the rewrite-and-verify coach, local originality matching with excerpt fidelity, quote detection, continuation scaffolds, hyphenated-word integrity, serial-list split safety and stacked-marker cleanup.
@@ -357,3 +404,97 @@ HumaniseAI is a writing-quality and detector-robustness research tool. It is not
 ## Licence
 
 MIT for the source code. Third-party data retains its own licence as described above.
+
+## Local paraphrasing and writing refinement
+
+The Paraphrasing workspace includes a local-only refinement workflow with these styles:
+
+- **Natural and authentic:** improves readability, sentence variety and flow without adding personal claims.
+- **Paraphrase:** changes wording and sentence construction while retaining the source meaning.
+- **Improve clarity:** reduces ambiguity and improves coherence.
+- **Make concise:** removes repetition while retaining evidence and qualifications.
+- **Professional / formal:** adjusts register for professional communication.
+- **Academic refinement:** improves scholarly clarity while protecting citations and technical terms.
+- **Plain language:** makes wording more accessible without discarding essential detail.
+
+The workspace can also run the existing local writing-pattern analysis and display its estimated score, confidence and explanation. Detection results are probabilistic signals, not proof of authorship. A polished, repetitive or formulaic style can occur in human writing. Refinement is intended to improve communication quality; it does not promise to change or defeat any detector result.
+
+Refinement uses the configured Ollama model on loopback and the existing protected-span mechanism. It does not send text to a hosted AI service. Review every revision for meaning, evidence, quotations and citation accuracy.
+
+
+## Explainable style diagnostics and five-mode academic refinement
+
+The Paraphrasing workspace now includes a **full style diagnostic** and a **five-version local rewrite**.
+
+### Diagnostic report
+
+The diagnostic reports measurable or reviewable signals for sentence complexity, clause stacking, sentence-length uniformity, long-word/jargon clustering, evidence interpretation, formal tone, formulaic academic phrasing, repeated paragraph openings, abstract-noun suffixes, function-word ratio, selected bigrams and generic context-neutral writing.
+
+It also lists matching phrases from a transparent review lexicon, including examples such as "machine learning models", "actionable insights", "design science research", "taken together", "decision-making process", "predictive modelling" and "web-based interface". The lexicon is intentionally inspectable and can be extended as a writing-quality aid.
+
+Stylometric observations include sentence-length statistics, estimated lexical density, long-word counts, transition density, repeated paragraph openings and qualitative notes where a reliable automatic score is not appropriate.
+
+### Five rewrite modes
+
+1. **Academic:** balanced journal-ready scholarly prose.
+2. **Formal:** institutional and policy writing.
+3. **Natural scholarly:** credible, varied PhD-level academic voice.
+4. **Concise:** shorter and clearer academic prose.
+5. **Expanded analytical:** deeper explanation and methodological reasoning where supported by the source.
+
+The rewrite prompt aims for an average sentence length of approximately 17–23 words and generally fewer than 32 words per sentence. These are flexible readability targets, not hard constraints: technical meaning, quotations, evidence, citations and necessary terminology take priority.
+
+### Important limitations
+
+The diagnostic does not calculate an AI-authorship probability. It does not assert that flagged phrases or writing patterns prove AI authorship. Some requested observations (such as "too perfect" flow or whether facts lack interpretation) require human editorial judgement and are explicitly marked for review. The tool does not promise to lower a third-party detector score or evade detection. Use it to improve clarity, specificity, argumentation and readability, then verify the revision against the original source.
+
+## Controlled writing-tool evaluation
+
+Use the [writing-tool benchmark protocol](docs/WRITING_TOOL_BENCHMARK.md) to compare HumaniseAI outputs with manually supplied results from other writing tools. The benchmark runs locally, exports JSON and CSV, and separates automated descriptive metrics from human judgements of meaning, grammar, clarity and factual accuracy. It does not access QuillBot or optimise AI-detector scores.
+
+
+## Automatic academic document review
+
+The **Academic Document Scanner** workspace analyses complete TXT, DOCX and PDF assignments. It reports document structure, sentence and paragraph characteristics, repeated or formulaic wording, evidence-review prompts, and an inventory of detectable citations, quotations, acronyms, numbers and units. A separate preservation check compares original and revised text for missing or changed protected spans. These checks are transparent heuristics: they do not verify source authenticity or semantic equivalence and do not infer authorship. Researchers remain responsible for approving changes. See [docs/ACADEMIC_DOCUMENT_REVIEW.md](docs/ACADEMIC_DOCUMENT_REVIEW.md).
+
+
+### Sentence-level writing review
+
+The Humaniser Editor and Academic Document Scanner include sentence-level review cues for generic, repetitive, formulaic or dense wording. Flagged passages can be rewritten individually through the existing local refinement endpoint, previewed and applied without rewriting surrounding paragraphs. The tool refreshes its review after a change and does not optimise against AI-detector scores. See [docs/SENTENCE_LEVEL_WRITING_REVIEW.md](docs/SENTENCE_LEVEL_WRITING_REVIEW.md).
+
+## Application architecture (React + Express + FastAPI)
+
+The primary application UI is **Humanizer AI (React + Vite)**, built into `dist/` and served by Express:
+
+- **Web application:** http://localhost:3001
+- **Express host:** `0.0.0.0:3001`
+- **FastAPI backend:** http://127.0.0.1:8000 (API only; not a user-facing frontend)
+- **FastAPI API documentation:** http://127.0.0.1:8000/docs
+
+Express serves the React production build and forwards `/api/v1/*` requests to FastAPI. Existing Humanizer AI `/api/*` routes remain on Express. The previous FastAPI-served `frontend/` UI is no longer mounted.
+
+### Run locally
+
+Terminal 1 — FastAPI backend:
+```bash
+uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Terminal 2 — React + Express application:
+```bash
+npm install
+npm run build
+npm start
+```
+
+Open **http://localhost:3001**. For frontend development, use `npm run dev`; Vite runs on port 5173 and proxies API requests to Express on port 3001.
+
+Set `FASTAPI_URL` when Express and FastAPI run on different hosts. Do not expose FastAPI publicly when Express is the intended application entry point.
+
+### Docker
+
+```bash
+docker compose up --build
+```
+
+The compose configuration exposes only React + Express on port 3001. FastAPI remains on the internal Docker network at port 8000.

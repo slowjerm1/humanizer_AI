@@ -24,13 +24,15 @@ A `WritingConfig` contains the mode, intensity, writing level, tone, language co
 
 This means:
 
-- `/humanize`, `/academic`, `/paraphrase` and `/write` share one code path.
-- Adding a mode is a data change, not a new service.
-- A future local adapter can be introduced behind `WritingEngine` without changing the API.
+- `/humanize`, `/academic`, `/paraphrase` and `/write` share one service path.
+- Adding a deterministic mode is a data change, not a new service.
+- The optional Ollama adapter implements the same `process(text, config)` contract and is selected by the request flag.
 
-### 2. No third-party LLM dependency
+### 2. Local-only model boundary
 
-The writing engine is deterministic and data-driven:
+The deterministic writing engine remains the default and requires no model runtime. An optional Ollama adapter provides context-aware local inference. Its host validator permits only localhost and loopback IP addresses; hosted model providers and remote Ollama endpoints are not supported. The adapter protects selected citations, numbers, URLs, email addresses, code, acronyms and multi-word names before inference. It restores placeholders only when each appears exactly once. Critical quality-check failures reject the model output and invoke the deterministic fallback.
+
+The built-in writing engine is deterministic and data-driven:
 
 - **Phrase simplification** — curated formulaic-to-natural mappings.
 - **Lexical substitution** — weighted substitutions learned from ASSET human rewrites.
@@ -88,6 +90,7 @@ POST /api/v1/detect
 The v1 API is documented at `/docs`. It includes:
 
 - Writing: `/write`, `/humanize`, `/paraphrase`, `/academic`, `/evaluate/writing`
+- Local writing tools: `/tools/grammar`, `/tools/summarize`, `/tools/translate`, `/tools/continue`
 - Detection: `/detect`, `/detect/document`, `/detect/report/{id}`, `/detect/report/{id}/html`, `/detect/report/{id}/pdf`
 - Comparison: `/compare`, `/quality/check`
 - Documents: upload, batch upload/extract/rewrite, list, retrieve, rewrite, export, delete
@@ -98,7 +101,8 @@ The v1 API is documented at `/docs`. It includes:
 
 ## Extensibility
 
-- **Local open-weight model**: implement an adapter with `process(text, config)` and register it in `model_service`. Keep the deterministic engine as a fallback.
+- **Local open-weight model**: the Ollama adapter implements `process(text, config)` and is registered in `model_service`. The deterministic engine remains the fallback.
+- **Local writing utilities**: grammar correction, summarisation, translation and continuation share the loopback-only Ollama adapter through `local_writing_tools`; these task endpoints return a clear service-unavailable error rather than silently pretending to use AI when Ollama is offline.
 - **New writing mode**: add a `ModeProfile` and enum value.
 - **New detector features**: extend `FeatureSet`; retrain the classifier.
 - **New document formats**: add an extractor/exporter and register the extension.

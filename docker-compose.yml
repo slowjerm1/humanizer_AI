@@ -1,10 +1,10 @@
 services:
-  humaniseai:
+  fastapi:
     build:
       context: .
       dockerfile: Dockerfile
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     environment:
       HUMANISEAI_DATA_DIR: /app/data
       HUMANISEAI_STORAGE_DIR: /app/storage
@@ -14,4 +14,17 @@ services:
       - ./data:/app/data
       - ./storage:/app/storage
       - ./models:/app/models
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: "3001"
+      FASTAPI_URL: http://fastapi:8000
+    depends_on:
+      - fastapi
     restart: unless-stopped

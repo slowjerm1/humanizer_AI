@@ -48,7 +48,8 @@ type SidebarTool =
   | 'Humanizer Flow'
   | 'Summarizer'
   | 'Citation Generator'
-  | 'Translator';
+  | 'Translator'
+  | 'Editorial Review';
 
 const MODES: { id: ParaphraseMode; label: string; badge?: string }[] = [
   { id: 'Standard', label: 'Standard' },
@@ -139,6 +140,24 @@ export default function App() {
     bullets: string[];
   } | null>(null);
   const [summaryLength, setSummaryLength] = useState<'short' | 'medium' | 'detailed'>('short');
+  const [targetLanguage, setTargetLanguage] = useState('French');
+  const [translationResult, setTranslationResult] = useState('');
+  const [academicScan, setAcademicScan] = useState<any>(null);
+  const [patternItems, setPatternItems] = useState<any[]>([]);
+  const [sentenceRevisions, setSentenceRevisions] = useState<Record<string, string>>({});
+  const [editorialMode, setEditorialMode] = useState('clarity');
+  const [editorialBusy, setEditorialBusy] = useState<string | null>(null);
+  const [editorialError, setEditorialError] = useState('');
+  const [plagiarismSourceName, setPlagiarismSourceName] = useState('Reference source');
+  const [plagiarismSourceText, setPlagiarismSourceText] = useState('');
+  const [plagiarismResult, setPlagiarismResult] = useState<any>(null);
+  const [citationAuthor, setCitationAuthor] = useState('');
+  const [citationTitle, setCitationTitle] = useState('');
+  const [citationYear, setCitationYear] = useState('');
+  const [citationPublisher, setCitationPublisher] = useState('');
+  const [citationUrl, setCitationUrl] = useState('');
+  const [citationStyle, setCitationStyle] = useState('APA 7');
+  const [citationResult, setCitationResult] = useState('');
   const [toolLoading, setToolLoading] = useState(false);
   const [showRewriteMenu, setShowRewriteMenu] = useState(false);
   const [showMoreModes, setShowMoreModes] = useState(false);
@@ -241,18 +260,29 @@ export default function App() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const content = ev.target?.result;
-      if (typeof content === 'string') {
+    const extension = file.name.toLowerCase().split('.').pop();
+    try {
+      if (extension === 'txt' || extension === 'md') {
+        const content = await file.text();
         setInputText(content);
+      } else if (extension === 'docx' || extension === 'pdf') {
+        const form = new FormData();
+        form.append('file', file);
+        const response = await fetch('/api/v1/documents/upload', { method: 'POST', body: form });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Document extraction failed.');
+        setInputText(data.text || '');
+      } else {
+        throw new Error('Supported formats: TXT, Markdown, DOCX and PDF.');
       }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to read this document.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleCopy = async () => {
@@ -314,6 +344,7 @@ export default function App() {
     { id: 'Humanizer Flow', icon: <FileText className="w-4 h-4" />, label: 'Humanizer Flow' },
     { id: 'Citation Generator', icon: <Quote className="w-4 h-4" />, label: 'Citation Generator' },
     { id: 'Translator', icon: <Languages className="w-4 h-4" />, label: 'Translator' },
+    { id: 'Editorial Review', icon: <ScanSearch className="w-4 h-4" />, label: 'Editorial Review' },
   ];
 
   const runAiDetector = async () => {
@@ -395,6 +426,80 @@ export default function App() {
     } finally {
       setToolLoading(false);
     }
+  };
+
+  const runPlagiarismCheck = async () => {
+    if (!toolInput.trim() || !plagiarismSourceText.trim()) return;
+    setToolLoading(true); setEditorialError(''); setPlagiarismResult(null);
+    try {
+      const response = await fetch('/api/v1/plagiarism/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, sources: [{ name: plagiarismSourceName || 'Reference source', text: plagiarismSourceText }] }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Local originality comparison failed.');
+      setPlagiarismResult(data);
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Originality check failed.'); }
+    finally { setToolLoading(false); }
+  };
+
+  const generateCitation = () => {
+    const author = citationAuthor.trim() || '[Author]';
+    const title = citationTitle.trim() || '[Title]';
+    const year = citationYear.trim() || 'n.d.';
+    const publisher = citationPublisher.trim();
+    const url = citationUrl.trim();
+    let output = '';
+    if (citationStyle === 'APA 7') {
+      output = author + ' (' + year + '). ' + title + '.' + (publisher ? ' ' + publisher + '.' : '') + (url ? ' ' + url : '');
+    } else if (citationStyle === 'MLA 9') {
+      output = author + '. "' + title + '."' + (publisher ? ' ' + publisher + ',' : '') + ' ' + year + '.' + (url ? ' ' + url + '.' : '');
+    } else {
+      // Harvard author-date reference. The exact punctuation can vary by institution and source type.
+      output = author + ' (' + year + ') ' + title + '.' + (publisher ? ' ' + publisher + '.' : '') + (url ? ' Available at: ' + url + ' (Accessed: ' + new Date().toLocaleDateString('en-GB') + ').' : '');
+    }
+    setCitationResult(output);
+  };
+  const runTranslation = async () => {
+    if (!toolInput.trim() || !targetLanguage.trim()) return;
+    setToolLoading(true); setEditorialError(''); setTranslationResult('');
+    try {
+      const response = await fetch('/api/v1/tools/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, target_language: targetLanguage }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Translation failed. Check the local writing model.');
+      setTranslationResult(data.text || '');
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Translation failed.'); }
+    finally { setToolLoading(false); }
+  };
+
+  const runEditorialScan = async () => {
+    if (!toolInput.trim()) return;
+    setToolLoading(true); setEditorialError(''); setSentenceRevisions({});
+    try {
+      const options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput }) };
+      const responses = await Promise.all([fetch('/api/v1/tools/academic-scan', options), fetch('/api/v1/tools/scan-writing-patterns', options)]);
+      const academic = await responses[0].json(); const patterns = await responses[1].json();
+      if (!responses[0].ok) throw new Error(academic.detail || 'Academic scan failed.');
+      if (!responses[1].ok) throw new Error(patterns.detail || 'Sentence scan failed.');
+      setAcademicScan(academic); setPatternItems(patterns.items || []);
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Editorial scan failed.'); }
+    finally { setToolLoading(false); }
+  };
+
+  const rewriteFlaggedSentence = async (item: { id: string; text: string }) => {
+    setEditorialBusy(item.id); setEditorialError('');
+    try {
+      const response = await fetch('/api/v1/tools/refine', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: item.text, task: editorialMode }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Rewrite failed. Check the local writing model.');
+      setSentenceRevisions((current) => ({ ...current, [item.id]: data.text || '' }));
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Sentence rewrite failed.'); }
+    finally { setEditorialBusy(null); }
+  };
+
+  const applySentenceRevision = (item: { id: string; text: string }) => {
+    const revised = sentenceRevisions[item.id]; if (!revised) return;
+    const index = toolInput.indexOf(item.text);
+    if (index < 0) { setEditorialError('The source sentence changed. Run the scan again.'); return; }
+    setToolInput(toolInput.slice(0, index) + revised + toolInput.slice(index + item.text.length));
+    setSentenceRevisions({}); setAcademicScan(null); setPatternItems([]);
   };
 
   return (
@@ -949,6 +1054,59 @@ export default function App() {
                 </div>
               )}
             </div>
+          ) : activeTool === 'Plagiarism Checker' ? (
+            <div className="max-w-5xl mx-auto space-y-4">
+              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
+                <h2 className="font-bold text-lg">Local Originality Checker</h2>
+                <p className="text-xs text-[#6B7280]">Compare your draft with reference material you provide. This does not search the internet or a commercial plagiarism database.</p>
+                <label className="block text-xs font-semibold">Your document</label>
+                <textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste the text to check..." className="w-full min-h-[170px] border border-[#E5E7EB] rounded-xl p-3 text-sm" />
+                <label className="block text-xs font-semibold">Reference source name</label>
+                <input value={plagiarismSourceName} onChange={(e) => setPlagiarismSourceName(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+                <label className="block text-xs font-semibold">Reference source text</label>
+                <textarea value={plagiarismSourceText} onChange={(e) => setPlagiarismSourceText(e.target.value)} placeholder="Paste the source text to compare against..." className="w-full min-h-[150px] border border-[#E5E7EB] rounded-xl p-3 text-sm" />
+                <div className="flex justify-end"><button onClick={runPlagiarismCheck} disabled={!toolInput.trim() || !plagiarismSourceText.trim() || toolLoading} className="bg-[#0F3C65] text-white text-sm font-semibold px-6 py-2 rounded-full disabled:opacity-50">{toolLoading ? 'Comparing...' : 'Check supplied sources'}</button></div>
+              </div>
+              {plagiarismResult && <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 space-y-3"><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{[['Similarity', plagiarismResult.overall_similarity + '%'], ['Level', plagiarismResult.level], ['Matched words', plagiarismResult.longest_match_words], ['Sources', plagiarismResult.sources_checked]].map(([label, value]) => <div key={label} className="bg-[#F8F9FA] rounded-lg p-3"><div className="text-xs text-[#6B7280]">{label}</div><div className="font-bold text-lg">{value}</div></div>)}</div>{plagiarismResult.matches?.map((match: any, index: number) => <div key={index} className="border border-[#E5E7EB] rounded-lg p-3"><div className="text-sm font-semibold">{match.source} · {match.similarity}% overlap</div><p className="text-xs text-[#6B7280] mt-1">{match.excerpt_text}</p></div>)}<p className="text-xs text-[#6B7280]">{plagiarismResult.scope}</p></div>}
+              {editorialError && <p role="alert" className="text-sm text-red-700">{editorialError}</p>}
+            </div>
+          ) : activeTool === 'Citation Generator' ? (
+            <div className="max-w-3xl mx-auto bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
+              <h2 className="font-bold text-lg">Citation Formatter</h2><p className="text-xs text-[#6B7280]">Create a basic reference entry from details you supply. Verify punctuation and source metadata against your institution's referencing guide.</p>
+              <label className="block text-xs font-semibold">Style</label><select value={citationStyle} onChange={(e) => { setCitationStyle(e.target.value); setCitationResult(''); }} className="border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm"><option>APA 7</option><option>MLA 9</option><option>Harvard</option></select>
+              <label className="block text-xs font-semibold">Author or organisation</label><input value={citationAuthor} onChange={(e) => setCitationAuthor(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" placeholder="e.g. Smith, J. or World Health Organization" />
+              <label className="block text-xs font-semibold">Title</label><input value={citationTitle} onChange={(e) => setCitationTitle(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <label className="block text-xs font-semibold">Year</label><input value={citationYear} onChange={(e) => setCitationYear(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <label className="block text-xs font-semibold">Publisher / Journal</label><input value={citationPublisher} onChange={(e) => setCitationPublisher(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <label className="block text-xs font-semibold">URL or DOI</label><input value={citationUrl} onChange={(e) => setCitationUrl(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <button onClick={generateCitation} disabled={!citationTitle.trim()} className="bg-[#0F3C65] text-white text-sm font-semibold px-6 py-2 rounded-full disabled:opacity-50">Generate reference</button>
+              {citationResult && <div className="bg-[#F8F9FA] border border-[#E5E7EB] rounded-lg p-4 text-sm"><p>{citationResult}</p><button onClick={() => navigator.clipboard.writeText(citationResult)} className="mt-2 text-xs font-semibold text-[#0F3C65]">Copy citation</button></div>}
+            </div>
+          ) : activeTool === 'Translator' ? (
+            <div className="max-w-5xl mx-auto space-y-4">
+              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm">
+                <h2 className="font-bold text-lg text-[#111827] flex items-center gap-2 mb-3"><Languages className="w-5 h-5" /> Translator</h2>
+                <label className="block text-xs font-semibold text-[#4B5563] mb-2">Target language</label>
+                <input value={targetLanguage} onChange={(e) => setTargetLanguage(e.target.value)} placeholder="French, Twi, Spanish..." className="w-full sm:w-80 border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm mb-3" />
+                <textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste text to translate..." className="w-full min-h-[220px] border border-[#E5E7EB] rounded-xl p-3 text-sm" />
+                <div className="flex justify-end mt-3"><button onClick={runTranslation} disabled={!toolInput.trim() || !targetLanguage.trim() || toolLoading} className="bg-[#0F3C65] text-white text-sm font-semibold px-6 py-2 rounded-full disabled:opacity-50">{toolLoading ? 'Translating...' : 'Translate'}</button></div>
+              </div>
+              {translationResult && <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5"><div className="flex justify-between mb-2"><h3 className="font-semibold text-sm">Translation</h3><button onClick={() => navigator.clipboard.writeText(translationResult)} className="text-xs font-semibold text-[#0F3C65]">Copy</button></div><p className="text-sm leading-relaxed whitespace-pre-wrap">{translationResult}</p></div>}
+              {editorialError && <p role="alert" className="text-sm text-red-700">{editorialError}</p>}
+            </div>
+          ) : activeTool === 'Editorial Review' ? (
+            <div className="max-w-6xl mx-auto space-y-4">
+              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm">
+                <h2 className="font-bold text-lg text-[#111827] mb-1">Academic & Editorial Review</h2>
+                <p className="text-xs text-[#6B7280] mb-3">Scan the full draft, review specific sentences and approve individual revisions.</p>
+                <div className="flex flex-wrap items-center gap-2 mb-3"><label htmlFor="editorial-style" className="text-xs font-semibold">Rewrite style</label><select id="editorial-style" value={editorialMode} onChange={(e) => setEditorialMode(e.target.value)} className="border border-[#E5E7EB] rounded-lg px-2 py-1.5 text-xs"><option value="clarity">Clarity</option><option value="academic">Academic</option><option value="concise">Concise</option><option value="natural">Natural</option><option value="formal">Formal</option><option value="simple">Plain language</option></select></div>
+                <textarea value={toolInput} onChange={(e) => { setToolInput(e.target.value); setAcademicScan(null); setPatternItems([]); }} placeholder="Paste your complete academic or professional draft..." className="w-full min-h-[240px] border border-[#E5E7EB] rounded-xl p-3 text-sm leading-relaxed" />
+                <div className="flex flex-wrap justify-between items-center gap-2 mt-3"><span className="text-xs text-[#6B7280]">{toolInput.trim() ? toolInput.trim().split(/\s+/).length : 0} words · evidence and citation review</span><button onClick={runEditorialScan} disabled={!toolInput.trim() || toolLoading} className="bg-[#0F3C65] text-white text-sm font-semibold px-6 py-2 rounded-full disabled:opacity-50">{toolLoading ? 'Scanning...' : 'Scan entire document'}</button></div>
+              </div>
+              {editorialError && <p role="alert" className="bg-red-50 text-red-700 text-sm rounded-lg p-3">{editorialError}</p>}
+              {academicScan && <section className="bg-white border border-[#E0E4E8] rounded-2xl p-5 space-y-3"><h3 className="font-bold">Document overview</h3><div className="grid grid-cols-2 sm:grid-cols-5 gap-2">{Object.entries(academicScan.metrics || {}).map(([key, value]) => <div key={key} className="bg-[#F8F9FA] border border-[#E5E7EB] rounded-lg p-3"><div className="text-[11px] text-[#6B7280] capitalize">{key.replace(/_/g, ' ')}</div><div className="text-lg font-bold text-[#0F3C65]">{String(value)}</div></div>)}</div><h3 className="font-bold">Academic checks ({academicScan.findings?.length || 0})</h3>{academicScan.findings?.map((finding: any) => <div key={finding.id} className="border border-[#E5E7EB] rounded-lg p-3"><div className="text-sm font-semibold">{finding.title} <span className="text-[10px] text-[#0F3C65]">{finding.severity}</span></div><p className="text-xs text-[#4B5563] mt-1">{finding.message}</p>{finding.evidence?.map((entry: string, index: number) => <p key={index} className="text-xs text-[#6B7280] mt-1">• {entry}</p>)}</div>)}<p className="text-[11px] text-[#6B7280]">Editorial assistance only. This scan does not establish authorship or verify source authenticity.</p></section>}
+              {patternItems.length > 0 && <section className="bg-white border border-[#E0E4E8] rounded-2xl p-5 space-y-3"><div className="flex justify-between"><h3 className="font-bold">Sentence-level review</h3><span className="text-xs text-[#6B7280]">{patternItems.length} passages flagged for review</span></div>{patternItems.map((item) => <div key={item.id} className="border border-[#E5E7EB] rounded-xl p-3 space-y-2"><div className="flex justify-between items-center gap-2"><span className="text-xs font-semibold text-[#0F3C65]">{item.severity} · {item.word_count} words</span><button onClick={() => rewriteFlaggedSentence(item)} disabled={editorialBusy !== null} className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#0F3C65] text-white disabled:opacity-50">{editorialBusy === item.id ? 'Rewriting...' : 'Rewrite sentence'}</button></div><p className="text-sm leading-relaxed">{item.text}</p><p className="text-xs text-[#6B7280]">{item.reasons.join(' · ')}</p>{sentenceRevisions[item.id] && <div className="grid md:grid-cols-2 gap-2"><div className="bg-[#F8F9FA] rounded-lg p-3"><div className="text-[11px] font-semibold mb-1">Original</div><p className="text-sm">{item.text}</p></div><div className="bg-[#F0F9FA] rounded-lg p-3"><div className="text-[11px] font-semibold mb-1">Suggested revision</div><p className="text-sm">{sentenceRevisions[item.id]}</p><button onClick={() => applySentenceRevision(item)} className="mt-2 text-xs font-semibold bg-[#0F3C65] text-white px-3 py-1.5 rounded-full">Apply revision</button></div></div>}</div>)}</section>}
+            </div>
           ) : activeTool !== 'Paraphraser' ? (
             <div className="max-w-3xl mx-auto mt-10 bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center shadow-sm">
               <div className="w-12 h-12 rounded-full bg-[#FFF2BA] text-[#0F3C65] flex items-center justify-center mx-auto mb-4">
@@ -1134,13 +1292,13 @@ export default function App() {
                         <input
                           ref={fileInputRef}
                           type="file"
-                          accept=".txt,.md"
+                          accept=".txt,.md,.docx,.pdf"
                           onChange={handleFileUpload}
                           className="hidden"
                         />
                         <button
                           onClick={() => fileInputRef.current?.click()}
-                          title="Upload Doc (.txt, .md)"
+                          title="Upload TXT, Markdown, DOCX or PDF"
                           className="flex items-center gap-1 text-xs font-medium text-[#4B5563] hover:text-[#111827] px-2.5 py-1.5 rounded-md hover:bg-[#F3F4F6] transition cursor-pointer"
                         >
                           <Upload className="w-3.5 h-3.5" />

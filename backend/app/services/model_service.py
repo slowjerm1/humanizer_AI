@@ -7,7 +7,9 @@ adapter or detector can be managed without changing the API.
 
 from __future__ import annotations
 
-from ai_engine.adapters.ollama import OllamaAdapter, ollama_available
+import logging
+
+from ai_engine.adapters.ollama import OllamaAdapter
 from ai_engine.engine import WritingEngine, build_engine
 from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
@@ -20,6 +22,7 @@ from document_processing.ocr import ocr_status
 _engine: WritingEngine | None = None
 _detector: DetectionService | None = None
 _ollama: OllamaAdapter | None = None
+logger = logging.getLogger(__name__)
 
 
 def get_engine() -> WritingEngine:
@@ -42,9 +45,12 @@ def get_ollama_adapter() -> OllamaAdapter:
 def get_writer(use_local_llm: bool = False):
     """Return the appropriate writer (LLM adapter or deterministic engine)."""
     if use_local_llm:
-        adapter = get_ollama_adapter()
-        if adapter.available():
-            return adapter
+        try:
+            adapter = get_ollama_adapter()
+            if adapter.available():
+                return adapter
+        except ValueError as exc:
+            logger.warning("Local Ollama configuration rejected: %s", exc)
     return get_engine()
 
 
@@ -94,7 +100,18 @@ def model_status() -> dict:
     detector = get_detector()
     trained_metadata = detector.trained.metadata if detector.trained else None
     detection_dir = settings.model_dir / "detection_models"
-    ollama = get_ollama_adapter()
+    try:
+        ollama_status = get_ollama_adapter().status()
+    except ValueError as exc:
+        ollama_status = {
+            "name": "Ollama Local LLM",
+            "third_party_llm": False,
+            "available": False,
+            "local_only": True,
+            "host": settings.ollama_host,
+            "warning": str(exc),
+            "models": [],
+        }
     return {
         "writing_engine": {
             "name": "HumaniseAI Deterministic Writer",
@@ -107,7 +124,7 @@ def model_status() -> dict:
             "asset_lexicon_path": str(lexicon_path()),
             "asset_lexicon_present": lexicon_path().exists(),
         },
-        "local_llm": ollama.status(),
+        "local_llm": ollama_status,
         "detection_engine": {
             "name": "HAI-DX",
             "version": detector.model_version,
