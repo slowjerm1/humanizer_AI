@@ -17,6 +17,7 @@ from backend.app.services import (
     local_writing_tools,
     refinement_service,
     style_diagnostics,
+    writing_pattern_review,
 )
 
 router = APIRouter(tags=["local-writing-tools"])
@@ -97,4 +98,9 @@ async def academic_scan(payload: LocalWritingToolRequest) -> dict:
 async def preservation_check(payload: QualityRequest) -> dict:
     """Compare protected content in original and revised research text."""
     return academic_document_review.compare_preservation(payload.original, payload.revised)
+
+@router.post("/tools/scan-writing-patterns")
+async def scan_writing_patterns(payload: LocalWritingToolRequest) -> dict:
+    """Return sentence-level editorial flags with offsets for in-document highlighting."""
+    return writing_pattern_review.scan_writing_patterns(payload.text)
 
