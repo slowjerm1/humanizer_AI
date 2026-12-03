@@ -12,7 +12,7 @@ type ToolAction =
   | 'Improve academic coherence'
   | 'Create a conclusion from supplied findings';
 
-type DocumentItem = { id: string; filename?: string; name?: string; created_at?: string; text?: string; [key: string]: unknown };
+type DocumentItem = { id: string; filename?: string; name?: string; created_at?: string; text?: string; [key: string]: unknown };\ntype HistoryItem = { id: string; mode?: string; created_at?: string; original_excerpt?: string; output_excerpt?: string };
 
 const ACTIONS: ToolAction[] = [
   'Proofread and polish',
@@ -72,7 +72,7 @@ export default function AcademicWorkspace() {
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState('local-engine');
   const [ollama, setOllama] = useState(false);
-  const [docs, setDocs] = useState<DocumentItem[]>([]);
+  const [docs, setDocs] = useState<DocumentItem[]>([]);\n  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [docBusy, setDocBusy] = useState(false);
   const [docMessage, setDocMessage] = useState('');
   const [style, setStyle] = useState('Harvard');
@@ -85,10 +85,10 @@ export default function AcademicWorkspace() {
 
   useEffect(() => {
     fetch('/api/ollama/status').then(r => r.json()).then(d => { setOllama(!!d.connected); setModel(d.activeModel || 'local-engine'); }).catch(() => {});
-    void loadDocuments();
+    void loadDocuments();\n    void loadHistory();
   }, []);
 
-  async function loadDocuments() {
+  async function loadHistory() {\n    try {\n      const response = await fetch('/api/v1/history?kind=writing&limit=8');\n      const data = await response.json();\n      if (response.ok) setHistory(data.writing || []);\n    } catch { /* optional while the API starts */ }\n  }\n\n  async function loadDocuments() {
     setDocBusy(true);
     try {
       const response = await fetch('/api/v1/documents');
@@ -195,7 +195,7 @@ export default function AcademicWorkspace() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        <h3 className="font-bold text-lg">Multi-style reference generator</h3>
+        <div className="flex items-center justify-between gap-2"><h3 className="font-bold text-lg">Recent writing history</h3><button onClick={() => void loadHistory()} className="text-xs underline">Refresh</button></div>{history.length ? <div className="divide-y rounded-xl border">{history.map(item => <div key={item.id} className="p-3"><div className="flex justify-between gap-2 text-xs"><b>{item.mode || "Writing session"}</b><span className="text-slate-500">{item.created_at || ""}</span></div><p className="mt-1 text-xs text-slate-600">{item.output_excerpt || item.original_excerpt || "Saved session"}</p><button onClick={async () => { const response = await fetch(`/api/v1/history/writing/${encodeURIComponent(item.id)}`); const data = await response.json(); if (response.ok) { setSource(String(data.original_text || "")); setOutput(String(data.output_text || "")); } }} className="mt-1 text-xs font-semibold text-[#0F3C65]">Restore session</button></div>)}</div> : <p className="text-xs text-slate-500">No saved writing sessions yet.</p>}<h3 className="font-bold text-lg">Multi-style reference generator</h3>
         <p className="text-xs text-slate-600">Creates a formatted draft reference from supplied metadata. It does not discover or verify publication records.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-xs font-semibold">Citation style<select value={style} onChange={e => setStyle(e.target.value)} className="mt-1 w-full rounded-lg border p-2 text-sm">{['Harvard','APA 7','MLA 9','Chicago','IEEE','Vancouver'].map(x => <option>{x}</option>)}</select></label>
