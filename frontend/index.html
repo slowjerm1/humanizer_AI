@@ -330,6 +330,24 @@
           <p id="refine-status" class="hint"></p></div>
       </div>
       <div class="panel">
+        <div class="panel-head"><h2>AI Detector Trigger Analysis</h2>
+          <button id="btn-full-diagnosis" class="btn primary small">Run full diagnostic</button></div>
+        <p class="hint">Explainable style checks identify patterns for editorial review. They are not an authorship verdict and do not predict another detector's score.</p>
+        <div id="full-diagnostic-notice" class="hint"></div>
+        <div id="full-diagnostic-checks" class="checks"></div>
+        <h3>AI-like phrases flagged</h3>
+        <div id="full-diagnostic-phrases" class="findings"></div>
+        <h3>Stylometric observations</h3>
+        <div id="full-diagnostic-stats" class="checks"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Five-mode rewriting</h2>
+          <button id="btn-refine-all" class="btn primary small">Generate all five versions</button></div>
+        <p class="hint">Each version is generated locally. The 17–23 word average and 32-word ceiling are flexible readability targets, not rigid rules for technical content.</p>
+        <div id="multi-refine-status" class="hint"></div>
+        <div id="multi-refine-output" class="grid two"></div>
+      </div>
+      <div class="panel">
         <div class="panel-head"><h2>Writing-pattern analysis</h2>
           <span id="refine-detection-label" class="badge">Not analysed</span></div>
         <p id="refine-detection-disclaimer" class="hint">Analyse the source to see the platform's estimated pattern score and specific writing characteristics. This is not proof that a person or AI wrote the text.</p>
