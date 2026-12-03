@@ -11,7 +11,6 @@ COPY ai_engine ./ai_engine
 COPY detection_engine ./detection_engine
 COPY document_processing ./document_processing
 COPY backend ./backend
-COPY frontend ./frontend
 COPY training ./training
 
 RUN pip install -e '.[ml]'
