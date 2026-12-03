@@ -134,7 +134,6 @@ export default function App() {
   // AI Detector, Writing Assistant, Grammar, Summarizer states
   const [toolInput, setToolInput] = useState('');
   const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string }>>({});
-  const [activeSentence, setActiveSentence] = useState<number | null>(null);
   const [aiResult, setAiResult] = useState<{
     aiScore: number;
     aiGeneratedScore?: number;
@@ -375,7 +374,6 @@ export default function App() {
   const paraphraseDetectedSentence = async (sentence: { text: string }, index: number) => {
     const original = sentence.text.trim();
     if (!original) return;
-    setActiveSentence(index);
     setSentenceRewrites((current) => ({ ...current, [index]: { original, rewritten: '', loading: true } }));
     try {
       const response = await fetch('/api/v1/paraphrase', {
@@ -418,7 +416,6 @@ export default function App() {
     const updated = toolInput.slice(0, position) + item.rewritten + toolInput.slice(position + item.original.length);
     setToolInput(updated);
     setSentenceRewrites({});
-    setActiveSentence(null);
     try {
       const response = await fetch('/api/v1/detect', {
         method: 'POST',
