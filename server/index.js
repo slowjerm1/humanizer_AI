@@ -10,7 +10,7 @@ const DATASET_PATH = path.join(process.cwd(), 'server', 'dataset.json');
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434/api/generate';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2';
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '25mb', verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 
 // React is the primary UI. Express forwards Python API routes to FastAPI.
 app.use('/api/v1', async (req, res) => {
@@ -22,8 +22,13 @@ app.use('/api/v1', async (req, res) => {
     delete headers['content-length'];
     const options = { method: req.method, headers };
     if (!['GET', 'HEAD'].includes(req.method)) {
-      options.body = JSON.stringify(req.body ?? {});
-      options.headers['content-type'] = 'application/json';
+      if (req.rawBody) {
+        options.body = req.rawBody;
+      } else {
+        options.body = req;
+        options.duplex = 'half';
+        delete options.headers['content-length'];
+      }
     }
     const upstream = await fetch(target, options);
     res.status(upstream.status);
