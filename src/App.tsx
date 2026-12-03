@@ -449,8 +449,11 @@ export default function App() {
     let output = '';
     if (citationStyle === 'APA 7') {
       output = author + ' (' + year + '). ' + title + '.' + (publisher ? ' ' + publisher + '.' : '') + (url ? ' ' + url : '');
-    } else {
+    } else if (citationStyle === 'MLA 9') {
       output = author + '. "' + title + '."' + (publisher ? ' ' + publisher + ',' : '') + ' ' + year + '.' + (url ? ' ' + url + '.' : '');
+    } else {
+      // Harvard author-date reference. The exact punctuation can vary by institution and source type.
+      output = author + ' (' + year + ') ' + title + '.' + (publisher ? ' ' + publisher + '.' : '') + (url ? ' Available at: ' + url + ' (Accessed: ' + new Date().toLocaleDateString('en-GB') + ').' : '');
     }
     setCitationResult(output);
   };
@@ -1070,7 +1073,7 @@ export default function App() {
           ) : activeTool === 'Citation Generator' ? (
             <div className="max-w-3xl mx-auto bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
               <h2 className="font-bold text-lg">Citation Formatter</h2><p className="text-xs text-[#6B7280]">Create a basic reference entry from details you supply. Verify punctuation and source metadata against your institution's referencing guide.</p>
-              <label className="block text-xs font-semibold">Style</label><select value={citationStyle} onChange={(e) => setCitationStyle(e.target.value)} className="border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm"><option>APA 7</option><option>MLA 9</option></select>
+              <label className="block text-xs font-semibold">Style</label><select value={citationStyle} onChange={(e) => { setCitationStyle(e.target.value); setCitationResult(''); }} className="border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm"><option>APA 7</option><option>MLA 9</option><option>Harvard</option></select>
               <label className="block text-xs font-semibold">Author or organisation</label><input value={citationAuthor} onChange={(e) => setCitationAuthor(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" placeholder="e.g. Smith, J. or World Health Organization" />
               <label className="block text-xs font-semibold">Title</label><input value={citationTitle} onChange={(e) => setCitationTitle(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
               <label className="block text-xs font-semibold">Year</label><input value={citationYear} onChange={(e) => setCitationYear(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
