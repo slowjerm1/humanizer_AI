@@ -260,18 +260,29 @@ export default function App() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const content = ev.target?.result;
-      if (typeof content === 'string') {
+    const extension = file.name.toLowerCase().split('.').pop();
+    try {
+      if (extension === 'txt' || extension === 'md') {
+        const content = await file.text();
         setInputText(content);
+      } else if (extension === 'docx' || extension === 'pdf') {
+        const form = new FormData();
+        form.append('file', file);
+        const response = await fetch('/api/v1/documents/upload', { method: 'POST', body: form });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Document extraction failed.');
+        setInputText(data.text || '');
+      } else {
+        throw new Error('Supported formats: TXT, Markdown, DOCX and PDF.');
       }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to read this document.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleCopy = async () => {
@@ -1278,13 +1289,13 @@ export default function App() {
                         <input
                           ref={fileInputRef}
                           type="file"
-                          accept=".txt,.md"
+                          accept=".txt,.md,.docx,.pdf"
                           onChange={handleFileUpload}
                           className="hidden"
                         />
                         <button
                           onClick={() => fileInputRef.current?.click()}
-                          title="Upload Doc (.txt, .md)"
+                          title="Upload TXT, Markdown, DOCX or PDF"
                           className="flex items-center gap-1 text-xs font-medium text-[#4B5563] hover:text-[#111827] px-2.5 py-1.5 rounded-md hover:bg-[#F3F4F6] transition cursor-pointer"
                         >
                           <Upload className="w-3.5 h-3.5" />
