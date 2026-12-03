@@ -108,7 +108,7 @@ def test_refinement_uses_local_model_and_protects_citations(monkeypatch):
         def run_task(self, prompt, max_tokens):
             captured["prompt"] = prompt
             captured["max_tokens"] = max_tokens
-            tokens = re.findall(r"HUMANISEAIKEEP\\d{5}TOKEN", prompt)
+            tokens = re.findall(r"HUMANISEAIKEEP\d{5}TOKEN", prompt)
             assert len(tokens) == 1
             return f"Revised wording {tokens[0]}."
 
@@ -121,7 +121,7 @@ def test_refinement_uses_local_model_and_protects_citations(monkeypatch):
 
     assert captured["host"].startswith("http://127.0.0.1")
     assert captured["model"] == "local-test"
-    assert "AI detector" in captured["prompt"]
+    assert "AI detection" in captured["prompt"]
     assert "(Smith et al., 2025)" not in captured["prompt"]
     assert result["text"] == "Revised wording (Smith et al., 2025)."
     assert result["task"] == "natural"
