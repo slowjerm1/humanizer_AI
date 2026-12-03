@@ -17,7 +17,7 @@ The browser talks to Vite on port **5173**. Vite proxies existing `/api/*` route
 
 ## Features
 
-- React writing workspace with paraphrasing modes, sentence/token highlights, grammar checks, summarisation, AI-likeness analysis and writing assistance.
+- React writing workspace with paraphrasing modes, sentence/token highlights, grammar checks, summarisation, AI-likeness analysis and writing assistance.\n- Academic Studio with academic proofreading, expansion, shortening, abstract drafting, outline generation, research-question development, methodology critique, critical-analysis improvement, coherence editing and conclusion drafting.\n- Research document library with TXT/Markdown/DOCX/PDF import, extracted-text editing, document history, restore, and TXT/DOCX/PDF export where the relevant exporter is installed.\n- Multi-style reference drafting for Harvard, APA 7, MLA 9, Chicago, IEEE and Vancouver, plus a citation-presence audit against a supplied draft and reference list.\n- Recent writing-session history and restore controls in the Academic Studio.
 - Python writing modes: Human-Written, Academic, Formal, Simple, Flowing, Informal, Expand, Shorten and Paraphrase.
 - Independent detector with sentence/paragraph analysis, explanations, reports and an optional locally trained classifier.
 - Document extraction and batch processing for supported TXT, Markdown, DOCX and PDF files; optional local OCR.
@@ -139,7 +139,7 @@ All Python routes are prefixed with `/api/v1`.
 | `POST /api/v1/humanize` | Human-Written mode |
 | `POST /api/v1/paraphrase` | Python paraphrasing |
 | `POST /api/v1/detect` | Text detection |
-| `POST /api/v1/documents/upload` | Upload and extract a document |
+| `POST /api/v1/documents/upload` | Upload and extract a document |\n| `GET /api/v1/documents` | List saved research documents |\n| `GET /api/v1/documents/{document_id}` | Retrieve extracted document text |\n| `GET /api/v1/documents/{document_id}/export?format=docx` | Export a saved document (txt, docx or pdf) |\n| `GET /api/v1/history?kind=writing` | List recent writing sessions |\n| `GET /api/v1/history/writing/{session_id}` | Restore a saved writing session |
 | `GET /api/v1/training/dataset` | Dataset counts and model status |
 | `GET /api/v1/training/dataset/examples` | Recent dataset examples |
 | `POST /api/v1/training/dataset/examples` | Add a labelled example and optional pair |
