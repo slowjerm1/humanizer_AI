@@ -135,9 +135,7 @@ export default function AcademicWorkspace() {
         body: JSON.stringify({
           text: source,
           mode: 'academic',
-          custom_instructions: [INSTRUCTIONS[action], custom.trim()].filter(Boolean).join('
-
-Additional user instructions: '),
+          custom_instructions: [INSTRUCTIONS[action], custom.trim()].filter(Boolean).join('\\n\\nAdditional user instructions: '),
           rewrite_level: 'balanced',
           language: 'british_english',
           preserve_meaning: true,
@@ -199,9 +197,9 @@ Additional user instructions: '),
   const analytics = useMemo(() => {
     const text = analyticsText.trim();
     if (!text) return { words: 0, characters: 0, sentences: 0, paragraphs: 0, avgWords: 0, readingMinutes: 0, longWords: 0, readability: 0 };
-    const words = text.match(/[\\p{L}\\p{N}]+(?:['’][\\p{L}]+)?/gu) || [];
-    const sentences = text.split(/[.!?]+\\s+/).map(x => x.trim()).filter(Boolean);
-    const paragraphs = text.split(/\\n\\s*\\n/).map(x => x.trim()).filter(Boolean);
+    const words = text.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) || [];
+    const sentences = text.split(/[.!?]+\s+/).map(x => x.trim()).filter(Boolean);
+    const paragraphs = text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
     const syllables = (word: string) => {
       const clean = word.toLowerCase().replace(/[^a-z]/g, '');
       const groups = clean.match(/[aeiouy]+/g);
@@ -215,8 +213,8 @@ Additional user instructions: '),
   }, [analyticsText]);
 
   const comparison = useMemo(() => {
-    const before = source.trim().split(/\\s+/).filter(Boolean);
-    const after = comparisonText.trim().split(/\\s+/).filter(Boolean);
+    const before = source.trim().split(/\s+/).filter(Boolean);
+    const after = comparisonText.trim().split(/\s+/).filter(Boolean);
     const beforeSet = new Set(before.map(x => x.toLowerCase()));
     const afterSet = new Set(after.map(x => x.toLowerCase()));
     return { before: before.length, after: after.length, added: after.filter(x => !beforeSet.has(x.toLowerCase())).length, removed: before.filter(x => !afterSet.has(x.toLowerCase())).length, change: before.length ? Math.round((after.length - before.length) / before.length * 100) : 0 };
@@ -272,7 +270,7 @@ Additional user instructions: '),
         <h3 className="font-bold text-lg">Research document library</h3>
         <p className="text-sm text-slate-600">Import supported documents, open extracted text in the editor, and export saved documents from the document service.</p>
         <div className="flex flex-wrap items-center gap-3"><input type="file" accept=".txt,.md,.docx,.pdf" onChange={e => void uploadDocument(e.target.files?.[0])} className="max-w-full text-sm" /><button onClick={() => void loadDocuments()} className="rounded-full border px-3 py-2 text-xs">Refresh library</button><span className="text-xs text-slate-500">{docBusy ? 'Processing…' : docMessage}</span></div>
-        {docs.length ? <div className="divide-y rounded-xl border">{docs.map((doc, i) => <div key={doc.id || i} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{String(doc.filename || doc.name || doc.id || 'Document')}</p><p className="text-xs text-slate-500">{String(doc.created_at || '')}</p></div><div className="flex flex-wrap gap-2"><button onClick={() => doc.id && void openDocument(doc.id)} className="text-xs font-semibold text-[#0F3C65]">Open in editor</button>{(['txt','docx','pdf'] as const).map(format => <a key={format} href={`/api/v1/documents/\${encodeURIComponent(doc.id)}/export?format=\${format}`} className="text-xs text-slate-600 underline">{format.toUpperCase()}</a>)}<button onClick={async () => { if (!doc.id) return; const response = await fetch(`/api/v1/documents/\${encodeURIComponent(doc.id)}`, { method: 'DELETE' }); if (response.ok) await loadDocuments(); }} className="text-xs text-red-700">Delete</button></div></div>)}</div> : <p className="text-xs text-slate-500">No saved documents returned by the API yet.</p>}
+        {docs.length ? <div className="divide-y rounded-xl border">{docs.map((doc, i) => <div key={doc.id || i} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{String(doc.filename || doc.name || doc.id || 'Document')}</p><p className="text-xs text-slate-500">{String(doc.created_at || '')}</p></div><div className="flex flex-wrap gap-2"><button onClick={() => doc.id && void openDocument(doc.id)} className="text-xs font-semibold text-[#0F3C65]">Open in editor</button>{(['txt','docx','pdf'] as const).map(format => <a key={format} href={`/api/v1/documents/${encodeURIComponent(doc.id)}/export?format=${format}`} className="text-xs text-slate-600 underline">{format.toUpperCase()}</a>)}<button onClick={async () => { if (!doc.id) return; const response = await fetch(`/api/v1/documents/${encodeURIComponent(doc.id)}`, { method: 'DELETE' }); if (response.ok) await loadDocuments(); }} className="text-xs text-red-700">Delete</button></div></div>)}</div> : <p className="text-xs text-slate-500">No saved documents returned by the API yet.</p>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
