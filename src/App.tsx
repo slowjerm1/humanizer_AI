@@ -525,6 +525,7 @@ export default function App() {
       const data = await r.json();
       if (!r.ok) throw new Error(data.detail || 'Python writing service failed.');
       const improvedText = data.final?.text;
+      if (!improvedText) throw new Error('The humanizer did not return revised text.');
       if (improvedText) {
         setToolInput(improvedText);
         const detectorResponse = await fetch('/api/v1/detect', {
@@ -593,7 +594,8 @@ export default function App() {
   const generateHarvardCitation = () => {
     const author = citationAuthor.trim(); const year = citationYear.trim(); const title = citationTitle.trim(); const publication = citationPublication.trim();
     if (!author || !year || !title || !publication) { setUiNotice('Enter author, year, title and publication details to generate a Harvard reference.'); return; }
-    const citation = author + ' (' + year + ') ' + title + '. ' + publication + (citationDoi.trim() ? '. https://doi.org/' + citationDoi.trim().replace(/^https?:\\/\\/doi\\.org\\//i, '') : '.');
+    const doi = citationDoi.trim().replace('https://doi.org/', '').replace('http://doi.org/', '');
+    const citation = author + ' (' + year + ') ' + title + '. ' + publication + (doi ? '. https://doi.org/' + doi : '.');
     setCitationResult(citation); setUiNotice('Harvard-style reference generated. Check the source details against your institution’s guide.');
   };
 
@@ -721,6 +723,7 @@ export default function App() {
 
         {/* Main Workspace */}
         <main className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6">
+          {uiNotice && <div role="status" aria-live="polite" className="max-w-6xl mx-auto mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">{uiNotice}</div>}
           {activeTool === 'AI Detector' ? (
             <div className="max-w-6xl mx-auto">
               <div className="bg-white border border-[#E0E4E8] rounded-2xl shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
@@ -760,7 +763,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  {uiNotice && <div role="status" aria-live="polite" className="mb-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">{uiNotice}</div>}
                   <textarea
                     value={toolInput}
                     onChange={(e) => {
