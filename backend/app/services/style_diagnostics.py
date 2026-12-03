@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import statistics
 
-from ai_engine.adapters.ollama import OllamaAdapter, _protect_spans, _restore_spans
+from ai_engine.adapters import ollama
 from ai_engine.config import WritingConfig
 from backend.app.core.config import settings
 
@@ -139,8 +139,8 @@ def analyse_style(text: str) -> dict:
     }
 
 def refine_all_modes(text: str, model: str | None = None) -> dict:
-    adapter = OllamaAdapter(host=settings.ollama_host, model=model or settings.ollama_model)
-    masked, protected = _protect_spans(text, WritingConfig())
+    adapter = ollama.OllamaAdapter(host=settings.ollama_host, model=model or settings.ollama_model)
+    masked, protected = ollama._protect_spans(text, WritingConfig())
     outputs = {}
     for mode, instruction in MODES.items():
         prompt = (
@@ -157,6 +157,6 @@ def refine_all_modes(text: str, model: str | None = None) -> dict:
             f"Mode: {instruction}\n\n<source>\n{masked}\n</source>"
         )
         output = adapter.run_task(prompt, max_tokens=min(4096, max(512, len(text.split()) * 4 + 256)))
-        outputs[mode] = _restore_spans(output, protected.copy())
+        outputs[mode] = ollama._restore_spans(output, protected.copy())
     return {"versions": outputs, "model": model or settings.ollama_model,
         "review_note": "Select the version that best reflects your argument. Verify claims, citations and interpretations. No detector score or authorship outcome is guaranteed."}
