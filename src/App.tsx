@@ -1040,6 +1040,34 @@ export default function App() {
                 </div>
               )}
             </div>
+          ) : activeTool === 'Plagiarism Checker' ? (
+            <div className="max-w-5xl mx-auto space-y-4">
+              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
+                <h2 className="font-bold text-lg">Local Originality Checker</h2>
+                <p className="text-xs text-[#6B7280]">Compare your draft with reference material you provide. This does not search the internet or a commercial plagiarism database.</p>
+                <label className="block text-xs font-semibold">Your document</label>
+                <textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste the text to check..." className="w-full min-h-[170px] border border-[#E5E7EB] rounded-xl p-3 text-sm" />
+                <label className="block text-xs font-semibold">Reference source name</label>
+                <input value={plagiarismSourceName} onChange={(e) => setPlagiarismSourceName(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+                <label className="block text-xs font-semibold">Reference source text</label>
+                <textarea value={plagiarismSourceText} onChange={(e) => setPlagiarismSourceText(e.target.value)} placeholder="Paste the source text to compare against..." className="w-full min-h-[150px] border border-[#E5E7EB] rounded-xl p-3 text-sm" />
+                <div className="flex justify-end"><button onClick={runPlagiarismCheck} disabled={!toolInput.trim() || !plagiarismSourceText.trim() || toolLoading} className="bg-[#0F3C65] text-white text-sm font-semibold px-6 py-2 rounded-full disabled:opacity-50">{toolLoading ? 'Comparing...' : 'Check supplied sources'}</button></div>
+              </div>
+              {plagiarismResult && <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 space-y-3"><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{[['Similarity', plagiarismResult.overall_similarity + '%'], ['Level', plagiarismResult.level], ['Matched words', plagiarismResult.longest_match_words], ['Sources', plagiarismResult.sources_checked]].map(([label, value]) => <div key={label} className="bg-[#F8F9FA] rounded-lg p-3"><div className="text-xs text-[#6B7280]">{label}</div><div className="font-bold text-lg">{value}</div></div>)}</div>{plagiarismResult.matches?.map((match: any, index: number) => <div key={index} className="border border-[#E5E7EB] rounded-lg p-3"><div className="text-sm font-semibold">{match.source} · {match.similarity}% overlap</div><p className="text-xs text-[#6B7280] mt-1">{match.excerpt_text}</p></div>)}<p className="text-xs text-[#6B7280]">{plagiarismResult.scope}</p></div>}
+              {editorialError && <p role="alert" className="text-sm text-red-700">{editorialError}</p>}
+            </div>
+          ) : activeTool === 'Citation Generator' ? (
+            <div className="max-w-3xl mx-auto bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
+              <h2 className="font-bold text-lg">Citation Formatter</h2><p className="text-xs text-[#6B7280]">Create a basic reference entry from details you supply. Verify punctuation and source metadata against your institution's referencing guide.</p>
+              <label className="block text-xs font-semibold">Style</label><select value={citationStyle} onChange={(e) => setCitationStyle(e.target.value)} className="border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm"><option>APA 7</option><option>MLA 9</option></select>
+              <label className="block text-xs font-semibold">Author or organisation</label><input value={citationAuthor} onChange={(e) => setCitationAuthor(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" placeholder="e.g. Smith, J. or World Health Organization" />
+              <label className="block text-xs font-semibold">Title</label><input value={citationTitle} onChange={(e) => setCitationTitle(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <label className="block text-xs font-semibold">Year</label><input value={citationYear} onChange={(e) => setCitationYear(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <label className="block text-xs font-semibold">Publisher / Journal</label><input value={citationPublisher} onChange={(e) => setCitationPublisher(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <label className="block text-xs font-semibold">URL or DOI</label><input value={citationUrl} onChange={(e) => setCitationUrl(e.target.value)} className="w-full border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm" />
+              <button onClick={generateCitation} disabled={!citationTitle.trim()} className="bg-[#0F3C65] text-white text-sm font-semibold px-6 py-2 rounded-full disabled:opacity-50">Generate reference</button>
+              {citationResult && <div className="bg-[#F8F9FA] border border-[#E5E7EB] rounded-lg p-4 text-sm"><p>{citationResult}</p><button onClick={() => navigator.clipboard.writeText(citationResult)} className="mt-2 text-xs font-semibold text-[#0F3C65]">Copy citation</button></div>}
+            </div>
           ) : activeTool === 'Translator' ? (
             <div className="max-w-5xl mx-auto space-y-4">
               <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm">
