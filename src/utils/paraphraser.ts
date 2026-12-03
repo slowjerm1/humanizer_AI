@@ -8,7 +8,10 @@ export type ParaphraseMode =
   | 'Creative'
   | 'Expand'
   | 'Shorten'
-  | 'Custom';
+  | 'Custom'
+  | 'Humanize'
+  | 'Journal'
+  | 'Critical Literature Review';
 
 export interface ParaphraseToken {
   id: string;
