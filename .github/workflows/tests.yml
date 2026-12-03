@@ -33,5 +33,13 @@ jobs:
         run: python -m ruff check ai_engine detection_engine document_processing backend tests training
       - name: Check frontend JavaScript syntax
         run: node --check frontend/app.js && node --check frontend/editor.js
+      - name: Run local writing-tool benchmark
+        run: python scripts/compare_writing_tools.py
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: writing-tool-benchmark-python-${{ matrix.python-version }}
+          path: evaluation/results/*.json
+          if-no-files-found: error
       - name: Run test suite
         run: python -m pytest
