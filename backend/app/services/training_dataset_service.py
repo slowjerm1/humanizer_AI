@@ -82,7 +82,8 @@ def import_csv(content: str, text_column: str = "text", label_column: str = "lab
     fields = set(reader.fieldnames or [])
     if text_column not in fields or label_column not in fields:
         raise ValueError(f"CSV must contain '{text_column}' and '{label_column}' columns.")
-    added = 0
+    existing = _read()
+    imported: list[dict[str, Any]] = []
     skipped = 0
     for row in reader:
         text = (row.get(text_column) or "").strip()
@@ -91,16 +92,26 @@ def import_csv(content: str, text_column: str = "text", label_column: str = "lab
             skipped += 1
             continue
         try:
-            add_example(
-                text, label,
-                (row.get(input_column) or "").strip() if input_column in fields else "",
-                (row.get(output_column) or "").strip() if output_column in fields else "",
-                "csv-import",
-            )
-            added += 1
+            normalised = normalise_label(label)
         except ValueError:
             skipped += 1
-    return {"added": added, "skipped": skipped}
+            continue
+        imported.append({
+            "id": str(uuid.uuid4()),
+            "text": text,
+            "label": normalised,
+            "input": (row.get(input_column) or "").strip() if input_column in fields else "",
+            "output": (row.get(output_column) or "").strip() if output_column in fields else "",
+            "source": "csv-import",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+    if imported:
+        _write(existing + imported)
+    return {"added": len(imported), "skipped": skipped}
+
+
+def list_examples(limit: int = 20) -> list[dict[str, Any]]:
+    return list(reversed(_read()))[:max(1, min(limit, 100))]
 
 
 def stats() -> dict[str, Any]:
