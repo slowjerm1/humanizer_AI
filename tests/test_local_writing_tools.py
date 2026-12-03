@@ -138,3 +138,54 @@ def test_refinement_endpoint_is_registered():
     from backend.app.main import app
 
     assert "/api/v1/tools/refine" in app.openapi()["paths"]
+
+
+def test_style_diagnostics_reports_phrase_hits_and_stylometry():
+    from backend.app.services.style_diagnostics import analyse_style
+
+    report = analyse_style(
+        "Taken together, machine learning models identify patterns. "
+        "The decision-making process supports actionable insights."
+    )
+
+    assert "machine learning models" in report["flagged_phrases"]
+    assert "Taken together" in report["flagged_phrases"]
+    assert report["metrics"]["sentence_count"] == 2
+    assert "function_word_ratio" in report["metrics"]
+    assert len(report["checks"]) == 13
+    assert "not an AI-authorship verdict" in report["notice"]
+
+
+def test_five_mode_refinement_returns_all_versions_and_protects_citations(monkeypatch):
+    from backend.app.services import style_diagnostics
+
+    prompts = []
+
+    class FakeAdapter:
+        def __init__(self, host, model):
+            self.model = model
+
+        def run_task(self, prompt, max_tokens):
+            prompts.append(prompt)
+            token = re.search(r"HUMANISEAIKEEP\\d{5}TOKEN", prompt).group(0)
+            return f"Revised version {token}."
+
+    monkeypatch.setattr(style_diagnostics, "OllamaAdapter", FakeAdapter)
+    result = style_diagnostics.refine_all_modes(
+        "The finding is relevant (Brown et al., 2025).", "fake-local"
+    )
+
+    assert set(result["versions"]) == {
+        "academic", "formal", "natural_scholarly", "concise", "expanded_analytical"
+    }
+    assert len(prompts) == 5
+    assert result["versions"]["academic"].endswith("(Brown et al., 2025).")
+    assert result["model"] == "fake-local"
+
+
+def test_style_diagnostic_and_multi_refine_routes_registered():
+    from backend.app.main import app
+
+    paths = app.openapi()["paths"]
+    assert "/api/v1/tools/diagnose-style" in paths
+    assert "/api/v1/tools/refine-all" in paths
