@@ -3,12 +3,49 @@ import fs from 'fs';
 import path from 'path';
 
 const app = express();
-const PORT = 3001;
+const PORT = Number(process.env.PORT || 3001);
+const FASTAPI_URL = (process.env.FASTAPI_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const DIST_PATH = path.join(process.cwd(), 'dist');
 const DATASET_PATH = path.join(process.cwd(), 'server', 'dataset.json');
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434/api/generate';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2';
 
 app.use(express.json({ limit: '1mb' }));
+
+// React is the primary UI. Express forwards Python API routes to FastAPI.
+app.use('/api/v1', async (req, res) => {
+  try {
+    const target = new URL(req.originalUrl, FASTAPI_URL);
+    const headers = { ...req.headers };
+    delete headers.host;
+    delete headers.connection;
+    delete headers['content-length'];
+    const options = { method: req.method, headers };
+    if (!['GET', 'HEAD'].includes(req.method)) {
+      options.body = JSON.stringify(req.body ?? {});
+      options.headers['content-type'] = 'application/json';
+    }
+    const upstream = await fetch(target, options);
+    res.status(upstream.status);
+    for (const name of ['content-type', 'content-disposition', 'cache-control']) {
+      const value = upstream.headers.get(name);
+      if (value) res.setHeader(name, value);
+    }
+    if (req.method === 'HEAD' || upstream.status === 204) return res.end();
+    return res.send(Buffer.from(await upstream.arrayBuffer()));
+  } catch (error) {
+    return res.status(502).json({ detail: 'FastAPI backend is unavailable. Start it on port 8000.', error: error.message });
+  }
+});
+
+app.get('/api/backend-health', async (_req, res) => {
+  try {
+    const response = await fetch(FASTAPI_URL + '/api/v1/health', { signal: AbortSignal.timeout(2500) });
+    return res.status(response.status).json(await response.json());
+  } catch {
+    return res.status(503).json({ status: 'unavailable', backend: 'FastAPI' });
+  }
+});
 
 const SYNONYMS = {
   important: ['crucial', 'essential', 'significant', 'vital', 'key'],
@@ -663,6 +700,16 @@ app.post('/api/ollama/paraphrase', async (req, res) => {
   }
 });
 
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`Humanizer AI API server running on http://127.0.0.1:${PORT}`);
+// Serve the production React/Vite build from dist/ on port 3001.
+app.use(express.static(DIST_PATH));
+app.use((req, res, next) => {
+  if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+  return res.sendFile(path.join(DIST_PATH, 'index.html'), (error) => {
+    if (error) next(error);
+  });
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Humanizer AI (React + Express) running on http://0.0.0.0:${PORT}`);
+  console.log(`FastAPI backend: ${FASTAPI_URL}`);
 });
