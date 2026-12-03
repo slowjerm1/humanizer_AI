@@ -65,11 +65,45 @@ This downloads ASSET into `data/raw/asset`, aligns originals with their ten huma
 
 ### 3. Run the application
 
+The React + Express application is the only user-facing interface. FastAPI runs as its Python API service behind Express.
+
+Install the frontend dependencies once:
+
 ```bash
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+npm ci
 ```
 
-Open **http://localhost:8000** for the web interface and **http://localhost:8000/docs** for the OpenAPI documentation.
+In terminal 1, start FastAPI:
+
+```bash
+source .venv/bin/activate
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+In terminal 2, build and start the React + Express application:
+
+```bash
+npm run build
+npm start
+```
+
+Open **http://localhost:3001** for Humanizer AI. Express serves the production React build from `dist/` and proxies `/api/v1/*` requests to FastAPI on port 8000. FastAPI's API documentation is available at **http://localhost:8000/docs**; port 8000 does not serve a separate frontend.
+
+For frontend development with Vite and the Express API server:
+
+```bash
+npm run dev
+```
+
+This starts Express on port 3001 and Vite on port 5173; Vite proxies `/api/*` requests to Express.
+
+To run both services in containers:
+
+```bash
+docker compose up --build
+```
+
+Then open **http://localhost:3001**. Docker Compose exposes the React + Express application on port 3001 and keeps FastAPI on the internal container network at port 8000.
 
 ### 4. Use the CLI
 
