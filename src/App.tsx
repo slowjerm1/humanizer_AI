@@ -374,23 +374,26 @@ export default function App() {
     if (!toolInput.trim()) return;
     setToolLoading(true);
     try {
-      const r = await fetch('/api/v1/humanize', {
+      const r = await fetch('/api/v1/coach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: toolInput,
+          max_attempts: 3,
+          min_severity: 'medium',
           use_local_llm: ollamaStatus.connected,
           llm_model: ollamaStatus.connected ? ollamaStatus.activeModel : undefined,
         }),
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.detail || 'Python writing service failed.');
-      if (data.text) {
-        setToolInput(data.text);
+      const improvedText = data.final?.text;
+      if (improvedText) {
+        setToolInput(improvedText);
         const detectorResponse = await fetch('/api/v1/detect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: data.text, include_sentences: true, include_paragraphs: true }),
+          body: JSON.stringify({ text: improvedText, include_sentences: true, include_paragraphs: true }),
         });
         const report = await detectorResponse.json();
         if (detectorResponse.ok) setAiResult(mapPythonDetection(report));
