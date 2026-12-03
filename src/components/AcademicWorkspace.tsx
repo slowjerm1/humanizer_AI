@@ -208,8 +208,7 @@ export default function AcademicWorkspace() {
 
   const audit = useMemo(() => {
     if (!draftToCheck.trim() || !referenceList.trim()) return [];
-    const refs = referenceList.split(/\r?
-/).map(x => x.trim()).filter(Boolean);
+    const refs = referenceList.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
     return refs.map(ref => {
       const match = ref.match(/^(.+?)\s*\((\d{4}|n\.d\.)\)/i);
       const author = match?.[1]?.replace(/[.,]$/, '').trim();
