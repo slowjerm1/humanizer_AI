@@ -48,7 +48,8 @@ type SidebarTool =
   | 'Humanizer Flow'
   | 'Summarizer'
   | 'Citation Generator'
-  | 'Translator';
+  | 'Translator'
+  | 'Editorial Review';
 
 const MODES: { id: ParaphraseMode; label: string; badge?: string }[] = [
   { id: 'Standard', label: 'Standard' },
@@ -139,6 +140,14 @@ export default function App() {
     bullets: string[];
   } | null>(null);
   const [summaryLength, setSummaryLength] = useState<'short' | 'medium' | 'detailed'>('short');
+  const [targetLanguage, setTargetLanguage] = useState('French');
+  const [translationResult, setTranslationResult] = useState('');
+  const [academicScan, setAcademicScan] = useState<any>(null);
+  const [patternItems, setPatternItems] = useState<any[]>([]);
+  const [sentenceRevisions, setSentenceRevisions] = useState<Record<string, string>>({});
+  const [editorialMode, setEditorialMode] = useState('clarity');
+  const [editorialBusy, setEditorialBusy] = useState<string | null>(null);
+  const [editorialError, setEditorialError] = useState('');
   const [toolLoading, setToolLoading] = useState(false);
   const [showRewriteMenu, setShowRewriteMenu] = useState(false);
   const [showMoreModes, setShowMoreModes] = useState(false);
@@ -314,6 +323,7 @@ export default function App() {
     { id: 'Humanizer Flow', icon: <FileText className="w-4 h-4" />, label: 'Humanizer Flow' },
     { id: 'Citation Generator', icon: <Quote className="w-4 h-4" />, label: 'Citation Generator' },
     { id: 'Translator', icon: <Languages className="w-4 h-4" />, label: 'Translator' },
+    { id: 'Editorial Review', icon: <ScanSearch className="w-4 h-4" />, label: 'Editorial Review' },
   ];
 
   const runAiDetector = async () => {
