@@ -170,7 +170,7 @@ def test_five_mode_refinement_returns_all_versions_and_protects_citations(monkey
             token = re.search(r"HUMANISEAIKEEP\d{5}TOKEN", prompt).group(0)
             return f"Revised version {token}."
 
-    monkeypatch.setattr(style_diagnostics, "OllamaAdapter", FakeAdapter)
+    monkeypatch.setattr(style_diagnostics.ollama, "OllamaAdapter", FakeAdapter)
     result = style_diagnostics.refine_all_modes(
         "The finding is relevant (Brown et al., 2025).", "fake-local"
     )
