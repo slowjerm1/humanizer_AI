@@ -477,8 +477,18 @@ export default function App() {
       if (!rewritten) throw new Error('The paraphraser returned an empty sentence.');
       // Do not overwrite edits made while the paraphrase request was running.
       if (sourceSnapshot !== toolInputRef.current) throw new Error('The editor changed while this sentence was being rewritten. Run detection again.');
-      const position = sourceSnapshot.indexOf(original);
-      if (position < 0) throw new Error('The original sentence is no longer in the editor. Run detection again.');
+      // Locate this exact detected occurrence in document order. Starting from the
+      // beginning can replace an earlier duplicate sentence by mistake.
+      const detectedSentences = aiResult?.sentences || [];
+      let searchFrom = 0;
+      for (let sentenceIndex = 0; sentenceIndex < index; sentenceIndex += 1) {
+        const priorText = detectedSentences[sentenceIndex]?.text?.trim();
+        if (!priorText) continue;
+        const priorPosition = sourceSnapshot.indexOf(priorText, searchFrom);
+        if (priorPosition >= 0) searchFrom = priorPosition + priorText.length;
+      }
+      const position = sourceSnapshot.indexOf(original, searchFrom);
+      if (position < 0) throw new Error('The highlighted sentence could not be located at its detected position. Run detection again.');
       const updated = sourceSnapshot.slice(0, position) + rewritten + sourceSnapshot.slice(position + original.length);
       setToolInput(updated);
       setSentenceRewrites((current) => ({
@@ -1014,20 +1024,20 @@ export default function App() {
                               >
                                 <div className="flex items-start gap-2">
                                   <span className="text-[10px] font-bold text-[#6B7280] pt-0.5">S{idx + 1}</span>
-                                  <p className="text-[#1F2937] flex-1">{s.text}</p>
+                                  <p className="text-[#1F2937] flex-1 leading-relaxed">{flagged ? <mark className="rounded px-0.5 bg-[#FDE68A] text-[#1F2937]">{s.text}</mark> : s.text}</p>
                                 </div>
                                 <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
                                   <span>{s.reason}</span>
                                   <span className="font-semibold">{s.aiProbability}% AI-like</span>
                                 </div>
                                 {flagged && (
-                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                  <div className="mt-2 flex flex-wrap items-center gap-1.5"><span className="text-[10px] text-[#6B7280]">Highlighted sentence · rewrite replaces this exact position</span>
                                     <button
                                       onClick={() => void paraphraseDetectedSentence(s, idx)}
                                       disabled={toolLoading || rewrite?.loading}
                                       className="rounded-full bg-[#0F3C65] text-white px-3 py-1.5 text-[10px] font-semibold disabled:opacity-50"
                                     >
-                                      {rewrite?.loading ? 'Paraphrasing…' : 'Paraphrase sentence'}
+                                      {rewrite?.loading ? 'Rewriting…' : 'Rewrite & insert here'}
                                     </button>
 
                                   </div>
