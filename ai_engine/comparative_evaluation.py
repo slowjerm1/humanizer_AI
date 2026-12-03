@@ -16,12 +16,12 @@ from ai_engine.quality import quality_check
 
 PROTECTED_PATTERNS = {
     "citations": re.compile(
-        r"\\([^()]*\\b\\d{4}[a-z]?\\b[^()]*\\)|\\[(?:\\d+[,\\-\\s]*)+\\]|\\\\cite\\{[^}]+\\}"
+        r"\([^()]*\b\d{4}[a-z]?\b[^()]*\)|\[(?:\d+[,\-\s]*)+\]|\\cite\{[^}]+\}"
     ),
-    "numbers": re.compile(r"(?<![\\w])[-+]?\\d+(?:[.,]\\d+)*%?(?![\\w])"),
-    "acronyms": re.compile(r"\\b[A-Z][A-Z0-9]{1,}\\b"),
-    "urls": re.compile(r"\\bhttps?://[^\\s)]+", re.IGNORECASE),
-    "emails": re.compile(r"\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", re.IGNORECASE),
+    "numbers": re.compile(r"(?<![\w])[-+]?\d+(?:[.,]\d+)*%?(?![\w])"),
+    "acronyms": re.compile(r"\b[A-Z][A-Z0-9]{1,}\b"),
+    "urls": re.compile(r"\bhttps?://[^\s)]+", re.IGNORECASE),
+    "emails": re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
 }
 
 
@@ -50,17 +50,24 @@ def protected_span_report(source: str, output: str) -> dict:
     }
 
 
-def compare_output(source: str, output: str, tool: str, case_id: str,
-                   elapsed_ms: float | None = None) -> dict:
+def compare_output(
+    source: str,
+    output: str,
+    tool: str,
+    case_id: str,
+    elapsed_ms: float | None = None,
+) -> dict:
     """Create descriptive metrics without claiming semantic equivalence."""
     source_words = source.split()
     output_words = output.split()
-    source_tokens = [x.lower() for x in re.findall(r"\\b[\\w'-]+\\b", source)]
-    output_tokens = [x.lower() for x in re.findall(r"\\b[\\w'-]+\\b", output)]
+    source_tokens = [x.lower() for x in re.findall(r"\b[\w'-]+\b", source)]
+    output_tokens = [x.lower() for x in re.findall(r"\b[\w'-]+\b", output)]
     source_counts, output_counts = Counter(source_tokens), Counter(output_tokens)
     shared = sum((source_counts & output_counts).values())
     lexical_recall = shared / len(source_tokens) if source_tokens else 1.0
-    lexical_precision = shared / len(output_tokens) if output_tokens else (1.0 if not source_tokens else 0.0)
+    lexical_precision = (
+        shared / len(output_tokens) if output_tokens else (1.0 if not source_tokens else 0.0)
+    )
     preservation = protected_span_report(source, output)
     quality = quality_check(source, output)
     return {
@@ -81,7 +88,8 @@ def compare_output(source: str, output: str, tool: str, case_id: str,
         "elapsed_ms": round(elapsed_ms, 3) if elapsed_ms is not None else None,
         "characters_per_second": (
             round(len(source) / (elapsed_ms / 1000), 2)
-            if elapsed_ms is not None and elapsed_ms > 0 else None
+            if elapsed_ms is not None and elapsed_ms > 0
+            else None
         ),
         "human_review": {
             "meaning_preservation_1_to_5": None,
