@@ -32,7 +32,7 @@ jobs:
       - name: Run lint
         run: python -m ruff check ai_engine detection_engine document_processing backend tests training
       - name: Check frontend JavaScript syntax
-        run: node --check frontend/app.js && node --check frontend/editor.js && node --check frontend/academic-review.js
+        run: node --check frontend/app.js && node --check frontend/editor.js && node --check frontend/academic-review.js && node --check frontend/writing-pattern-review.js
       - name: Run local writing-tool benchmark
         run: python scripts/compare_writing_tools.py
       - name: Upload benchmark results
