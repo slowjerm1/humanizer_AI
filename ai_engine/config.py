@@ -25,6 +25,8 @@ class WritingMode(str, Enum):
     EXPAND = "expand"
     SHORTEN = "shorten"
     PARAPHRASE = "paraphrase"
+    JOURNAL = "journal"
+    LITERATURE_REVIEW = "literature_review"
 
 
 class RewriteLevel(str, Enum):
@@ -201,6 +203,16 @@ MODE_PROFILES: dict[WritingMode, ModeProfile] = {
         sentence_split_rate=0.0,
         shorten_rate=1.0,
         spelling_rate=1.0,
+    ),
+    WritingMode.JOURNAL: ModeProfile(
+        description="Journal-ready scholarly prose with precise claims, cautious interpretation and citation preservation.",
+        register=Register.FORMAL, sentence_policy="preserve", ai_ism_rate=0.35, lexical_rate=0.05,
+        contraction_rate=0.0, sentence_split_rate=0.08, transition_rate=0.08, spelling_rate=1.0,
+    ),
+    WritingMode.LITERATURE_REVIEW: ModeProfile(
+        description="Critical literature-review prose that foregrounds comparison, methodological appraisal, evidence gaps and synthesis.",
+        register=Register.FORMAL, sentence_policy="preserve", ai_ism_rate=0.2, lexical_rate=0.04,
+        contraction_rate=0.0, sentence_split_rate=0.05, transition_rate=0.06, spelling_rate=1.0,
     ),
     WritingMode.PARAPHRASE: ModeProfile(
         description="Rewords sentences while preserving the original meaning.",
