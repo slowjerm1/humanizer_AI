@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Install frontend dependencies
         run: npm ci
       - name: Build React application
