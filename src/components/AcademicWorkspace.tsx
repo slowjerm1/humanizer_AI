@@ -32,6 +32,12 @@ const ACTIONS: ToolAction[] = [
   'Improve critical analysis',
   'Improve academic coherence',
   'Create a conclusion from supplied findings',
+  'Combine related sentences',
+  'Generate a problem statement',
+  'Generate research aims and objectives',
+  'Develop a literature review synthesis',
+  'Evaluate research limitations',
+  'Develop a paragraph from research notes',
 ];
 
 const INSTRUCTIONS: Record<ToolAction, string> = {
@@ -88,7 +94,7 @@ export default function AcademicWorkspace() {
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [docBusy, setDocBusy] = useState(false);
-  const [docMessage, setDocMessage] = useState('');
+  const [docMessage, setDocMessage] = useState('');\n  const [batchOperation, setBatchOperation] = useState<'extract' | 'rewrite'>('extract');
   const [style, setStyle] = useState('Harvard');
   const [type, setType] = useState('Journal article');
   const [fields, setFields] = useState({ author: '', year: '', title: '', publication: '', edition: '', doi: '', url: '', access: '' });
@@ -167,6 +173,25 @@ export default function AcademicWorkspace() {
       await loadDocuments();
     } catch (error) {
       setDocMessage(error instanceof Error ? error.message : 'Document upload failed');
+    } finally { setDocBusy(false); }
+  }
+
+  async function uploadBatch(files: FileList | null) {
+    if (!files?.length) return;
+    setDocBusy(true); setDocMessage('');
+    try {
+      const form = new FormData();
+      Array.from(files).forEach(file => form.append('files', file));
+      form.append('operation', batchOperation);
+      form.append('mode', 'human_written');
+      const response = await fetch('/api/v1/documents/batch', { method: 'POST', body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Batch document processing failed');
+      const results = Array.isArray(data.results) ? data.results : [];
+      setDocMessage(`Processed ${results.length} document(s) using ${batchOperation}.`);
+      await loadDocuments();
+    } catch (error) {
+      setDocMessage(error instanceof Error ? error.message : 'Batch processing failed');
     } finally { setDocBusy(false); }
   }
 
@@ -268,6 +293,10 @@ export default function AcademicWorkspace() {
         <p className="text-xs text-slate-500">Word-count change: {comparison.change > 0 ? '+' : ''}{comparison.change}%. Unique-word counts are approximate and do not represent semantic changes.</p>
         <div className="flex flex-wrap gap-2"><button onClick={() => setComparisonText(output)} disabled={!output} className="rounded-full border px-3 py-2 text-xs disabled:opacity-40">Compare generated result</button><button onClick={() => { setSource(comparisonText); setComparisonText(''); }} disabled={!comparisonText.trim()} className="rounded-full border px-3 py-2 text-xs disabled:opacity-40">Use revised text</button><button onClick={saveDraftLocally} className="rounded-full bg-[#0F3C65] px-3 py-2 text-xs text-white">Save in this browser</button><button onClick={restoreDraftLocally} className="rounded-full border px-3 py-2 text-xs">Restore local draft</button><span className="self-center text-xs text-slate-500">{draftSaved ? 'Saved in this browser.' : 'Browser-specific local save.'}</span></div>
         <h3 className="font-bold text-lg">Research document library</h3>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
+          <label className="text-xs font-semibold">Batch operation<select value={batchOperation} onChange={e => setBatchOperation(e.target.value as 'extract' | 'rewrite')} className="ml-2 rounded border p-2 text-xs"><option value="extract">Extract text</option><option value="rewrite">Rewrite with current writing mode</option></select></label>
+          <label className="text-xs font-semibold">Select multiple documents<input type="file" multiple accept=".txt,.md,.docx,.pdf" onChange={e => void uploadBatch(e.target.files)} className="ml-2 max-w-full text-xs" /></label>
+        </div>
         <p className="text-sm text-slate-600">Import supported documents, open extracted text in the editor, and export saved documents from the document service.</p>
         <div className="flex flex-wrap items-center gap-3"><input type="file" accept=".txt,.md,.docx,.pdf" onChange={e => void uploadDocument(e.target.files?.[0])} className="max-w-full text-sm" /><button onClick={() => void loadDocuments()} className="rounded-full border px-3 py-2 text-xs">Refresh library</button><span className="text-xs text-slate-500">{docBusy ? 'Processing…' : docMessage}</span></div>
         {docs.length ? <div className="divide-y rounded-xl border">{docs.map((doc, i) => <div key={doc.id || i} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{String(doc.filename || doc.name || doc.id || 'Document')}</p><p className="text-xs text-slate-500">{String(doc.created_at || '')}</p></div><div className="flex flex-wrap gap-2"><button onClick={() => doc.id && void openDocument(doc.id)} className="text-xs font-semibold text-[#0F3C65]">Open in editor</button>{(['txt','docx','pdf'] as const).map(format => <a key={format} href={`/api/v1/documents/${encodeURIComponent(doc.id)}/export?format=${format}`} className="text-xs text-slate-600 underline">{format.toUpperCase()}</a>)}<button onClick={async () => { if (!doc.id) return; const response = await fetch(`/api/v1/documents/${encodeURIComponent(doc.id)}`, { method: 'DELETE' }); if (response.ok) await loadDocuments(); }} className="text-xs text-red-700">Delete</button></div></div>)}</div> : <p className="text-xs text-slate-500">No saved documents returned by the API yet.</p>}
