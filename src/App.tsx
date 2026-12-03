@@ -133,7 +133,8 @@ export default function App() {
 
   // AI Detector, Writing Assistant, Grammar, Summarizer states
   const [toolInput, setToolInput] = useState('');
-  const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string }>>({});
+  const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
+  const [uiNotice, setUiNotice] = useState('');
   const [aiResult, setAiResult] = useState<{
     aiScore: number;
     aiGeneratedScore?: number;
@@ -354,19 +355,51 @@ export default function App() {
     { id: 'Translator', icon: <Languages className="w-4 h-4" />, label: 'Translator' },
   ];
 
+  const copyText = async (value: string) => {
+    if (!value) return false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const field = document.createElement('textarea');
+        field.value = value;
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.appendChild(field);
+        field.select();
+        const copiedSuccessfully = document.execCommand('copy');
+        field.remove();
+        if (!copiedSuccessfully) throw new Error('Clipboard copy is not available in this browser.');
+      }
+      setUiNotice('Copied to clipboard.');
+      window.setTimeout(() => setUiNotice(''), 2500);
+      return true;
+    } catch {
+      setUiNotice('Copy was blocked by the browser. Select the text and copy it manually.');
+      return false;
+    }
+  };
+
+  const verifyEditedText = async (text: string) => {
+    const response = await fetch('/api/v1/detect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, include_sentences: true, include_paragraphs: true }),
+    });
+    const report = await response.json();
+    if (!response.ok) throw new Error(report.detail || 'The updated text could not be rechecked.');
+    setAiResult(mapPythonDetection(report));
+  };
+
   const runAiDetector = async () => {
     if (!toolInput.trim()) return;
     setSentenceRewrites({});
     setToolLoading(true);
+    setUiNotice('');
     try {
-      const r = await fetch('/api/v1/detect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: toolInput, include_sentences: true, include_paragraphs: true }),
-      });
-      const report = await r.json();
-      if (!r.ok) throw new Error(report.detail || 'Python detector request failed.');
-      setAiResult(mapPythonDetection(report));
+      await verifyEditedText(toolInput);
+    } catch (error) {
+      setUiNotice(error instanceof Error ? error.message : 'AI detection failed. Check that the Python API is running.');
     } finally {
       setToolLoading(false);
     }
@@ -375,16 +408,18 @@ export default function App() {
   const paraphraseDetectedSentence = async (sentence: { text: string }, index: number) => {
     const original = sentence.text.trim();
     if (!original) return;
+    const sourceSnapshot = toolInput;
     setSentenceRewrites((current) => ({ ...current, [index]: { original, rewritten: '', loading: true } }));
+    setUiNotice('');
     try {
       const response = await fetch('/api/v1/paraphrase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: original,
-          mode: 'human_written',
+          mode: 'paraphrase',
           rewrite_level: 'balanced',
-          language: 'british_english',
+          language: language === 'English (UK)' ? 'british_english' : 'american_english',
           preserve_meaning: true,
           preserve_citations: true,
           preserve_structure: true,
@@ -397,7 +432,23 @@ export default function App() {
       if (!response.ok) throw new Error(data.detail || 'Sentence paraphrasing failed.');
       const rewritten = String(data.text || '').trim();
       if (!rewritten) throw new Error('The paraphraser returned an empty sentence.');
-      setSentenceRewrites((current) => ({ ...current, [index]: { original, rewritten, loading: false } }));
+      // Do not overwrite edits made while the paraphrase request was running.
+      if (sourceSnapshot !== toolInput) throw new Error('The editor changed while this sentence was being rewritten. Run detection again.');
+      const position = sourceSnapshot.indexOf(original);
+      if (position < 0) throw new Error('The original sentence is no longer in the editor. Run detection again.');
+      const updated = sourceSnapshot.slice(0, position) + rewritten + sourceSnapshot.slice(position + original.length);
+      setToolInput(updated);
+      setSentenceRewrites((current) => ({
+        ...current,
+        [index]: { original, rewritten, loading: false, applied: true, previousText: sourceSnapshot },
+      }));
+      setUiNotice('Sentence rewrite inserted automatically. Rechecking the updated text…');
+      try {
+        await verifyEditedText(updated);
+        setUiNotice('Rewrite inserted and the updated text has been rechecked.');
+      } catch (error) {
+        setUiNotice(error instanceof Error ? error.message : 'Rewrite inserted, but automatic rechecking failed.');
+      }
     } catch (error) {
       setSentenceRewrites((current) => ({
         ...current,
@@ -406,28 +457,15 @@ export default function App() {
     }
   };
 
-  const applySentenceRewrite = async (index: number) => {
+  const undoSentenceRewrite = (index: number) => {
     const item = sentenceRewrites[index];
-    if (!item?.rewritten) return;
-    const position = toolInput.indexOf(item.original);
-    if (position < 0) {
-      setSentenceRewrites((current) => ({ ...current, [index]: { ...item, error: 'The source sentence has changed. Run detection again before applying this rewrite.' } }));
-      return;
-    }
-    const updated = toolInput.slice(0, position) + item.rewritten + toolInput.slice(position + item.original.length);
-    setToolInput(updated);
+    if (!item?.applied || !item.previousText) return;
+    setToolInput(item.previousText);
     setSentenceRewrites({});
-    try {
-      const response = await fetch('/api/v1/detect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: updated, include_sentences: true, include_paragraphs: true }),
-      });
-      const report = await response.json();
-      if (response.ok) setAiResult(mapPythonDetection(report));
-    } catch {
-      // Keep the edited text even if the verification request is unavailable.
-    }
+    void verifyEditedText(item.previousText).catch((error) =>
+      setUiNotice(error instanceof Error ? error.message : 'Undo completed, but rechecking failed.')
+    );
+    setUiNotice('Automatic insertion undone.');
   };
 
   const runHumanizeLoop = async () => {
@@ -613,7 +651,11 @@ export default function App() {
                         onClick={async () => {
                           try {
                             const t = await navigator.clipboard.readText();
-                            if (t) setToolInput(t);
+                            if (t) {
+                              setToolInput(t);
+                              setAiResult(null);
+                              setSentenceRewrites({});
+                            }
                           } catch {}
                         }}
                         className="flex items-center gap-1.5 bg-[#0F3C65] hover:bg-[#0B2E4E] text-white text-xs font-semibold px-3 py-1.5 rounded-full transition cursor-pointer"
@@ -634,6 +676,7 @@ export default function App() {
                     </div>
                   </div>
 
+                  {uiNotice && <div role="status" aria-live="polite" className="mb-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">{uiNotice}</div>}
                   <textarea
                     value={toolInput}
                     onChange={(e) => {
@@ -896,29 +939,28 @@ export default function App() {
                                     >
                                       {rewrite?.loading ? 'Paraphrasing…' : 'Paraphrase sentence'}
                                     </button>
-                                    {rewrite?.rewritten && (
-                                      <button
-                                        onClick={() => void navigator.clipboard.writeText(rewrite.rewritten)}
-                                        className="rounded-full border border-[#D1D5DB] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#374151]"
-                                      >
-                                        Copy rewrite
-                                      </button>
-                                    )}
+
                                   </div>
                                 )}
                                 {rewrite?.error && <p role="alert" className="mt-2 text-[11px] text-red-700">{rewrite.error}</p>}
                                 {rewrite?.rewritten && (
-                                  <div className="mt-2 rounded-lg border border-[#BFDBFE] bg-white p-2.5 space-y-2">
-                                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#1D4ED8]">Suggested sentence rewrite</div>
-                                    <p className="text-xs text-[#374151]">{rewrite.rewritten}</p>
-                                    <div className="flex justify-end">
-                                      <button
-                                        onClick={() => void applySentenceRewrite(idx)}
-                                        className="rounded-full bg-emerald-700 px-3 py-1.5 text-[10px] font-semibold text-white"
-                                      >
-                                        Replace in editor &amp; re-check
+                                  <div className="mt-2 rounded-lg border border-emerald-200 bg-white p-2.5 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                                        {rewrite.applied ? 'Automatically inserted' : 'Rewritten sentence'}
+                                      </div>
+                                      <button onClick={() => void copyText(rewrite.rewritten)} className="inline-flex items-center gap-1 rounded-full border border-slate-300 px-2.5 py-1 text-[10px] font-semibold text-slate-700">
+                                        <Copy className="w-3 h-3" /> Copy
                                       </button>
                                     </div>
+                                    <p className="text-xs text-[#374151]">{rewrite.rewritten}</p>
+                                    {rewrite.applied && (
+                                      <div className="flex justify-end">
+                                        <button onClick={() => undoSentenceRewrite(idx)} className="rounded-full border border-slate-300 px-3 py-1.5 text-[10px] font-semibold text-slate-700">
+                                          Undo insertion
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
                               </div>
