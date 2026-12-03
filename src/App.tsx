@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import TrainingWorkbench from './components/TrainingWorkbench';
+import AcademicWorkspace from './components/AcademicWorkspace';
 import {
   Sparkles,
   CheckCircle2,
@@ -49,7 +50,8 @@ type SidebarTool =
   | 'Humanizer Flow'
   | 'Summarizer'
   | 'Citation Generator'
-  | 'Translator';
+  | 'Translator'
+  | 'Academic Studio';
 
 const MODES: { id: ParaphraseMode; label: string; badge?: string }[] = [
   { id: 'Standard', label: 'Standard' },
@@ -393,6 +395,7 @@ export default function App() {
     { id: 'Humanizer Flow', icon: <FileText className="w-4 h-4" />, label: 'Humanizer Flow' },
     { id: 'Citation Generator', icon: <Quote className="w-4 h-4" />, label: 'Citation Generator' },
     { id: 'Translator', icon: <Languages className="w-4 h-4" />, label: 'Translator' },
+    { id: 'Academic Studio', icon: <GraduationCap className="w-4 h-4" />, label: 'Academic Studio' },
   ];
 
   const copyText = async (value: string) => {
@@ -1251,6 +1254,8 @@ export default function App() {
                 </div>
               )}
             </div>
+          ) : activeTool === 'Academic Studio' ? (
+            <AcademicWorkspace />
           ) : activeTool !== 'Paraphraser' ? (
             <div className="max-w-3xl mx-auto mt-10 bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center shadow-sm">
               <div className="w-12 h-12 rounded-full bg-[#FFF2BA] text-[#0F3C65] flex items-center justify-center mx-auto mb-4">
