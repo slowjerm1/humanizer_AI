@@ -12,7 +12,12 @@ from backend.app.schemas.models import (
     SummarizeRequest,
     TranslateRequest,
 )
-from backend.app.services import academic_document_review, local_writing_tools, refinement_service, style_diagnostics
+from backend.app.services import (
+    academic_document_review,
+    local_writing_tools,
+    refinement_service,
+    style_diagnostics,
+)
 
 router = APIRouter(tags=["local-writing-tools"])
 
