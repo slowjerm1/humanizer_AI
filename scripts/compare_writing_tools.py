@@ -61,6 +61,7 @@ def main() -> int:
             output, elapsed = time_call(lambda: engine.process(source, config).text)
             row = compare_output(source, output, f"HumaniseAI:{mode.value}", case["id"], elapsed)
             row["domain"] = case["domain"]
+            row["output_text"] = output
             records.append(row)
         if case["id"] in manual:
             item = manual[case["id"]]
