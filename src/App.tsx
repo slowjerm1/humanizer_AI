@@ -601,7 +601,7 @@ export default function App() {
     if (!toolInput.trim()) return;
     setTranslationLoading(true); setTranslationResult(''); setUiNotice('');
     try {
-      const response = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, targetLanguage: translationTarget, sourceLanguage: 'auto' }) });
+      const response = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, targetLanguage: translationTarget, sourceLanguage: 'auto', model: ollamaStatus.activeModel }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || data.detail || 'Translation failed.');
       setTranslationResult(String(data.translatedText || ''));
