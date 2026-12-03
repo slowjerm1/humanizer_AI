@@ -44,8 +44,7 @@
         <p class="hint" id="pattern-review-note"></p>
         <div class="quick-actions"><button id="pattern-apply" class="btn primary">Apply to document</button><button id="pattern-discard" class="btn">Discard suggestion</button></div>
       </div>`;
-    const report=page.querySelector("#academic-report");
-    (report || page).append(panel);
+    page.append(panel);
     let items=[];
     let selected=null;
     let proposed=null;
