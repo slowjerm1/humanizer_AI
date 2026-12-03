@@ -40,7 +40,7 @@ CLAUSE = (" which ", " that ", " although ", " whereas ", " while ", " because "
           " since ", " if ", " when ", " where ", " who ", " whom ", " whose ")
 
 def _sentences(text: str) -> list[str]:
-    return [s.strip() for s in re.split(r"(?<=[.!?])\\s+", text.strip()) if s.strip()]
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
 
 def _repeated_openings(paragraphs: list[str]) -> list[str]:
     starts = []
@@ -53,7 +53,7 @@ def _repeated_openings(paragraphs: list[str]) -> list[str]:
 def analyse_style(text: str) -> dict:
     words = re.findall(r"[A-Za-z][A-Za-z'-]*", text.lower())
     sentences = _sentences(text)
-    paragraphs = [p.strip() for p in re.split(r"\\n\\s*\\n", text) if p.strip()]
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     counts = [len(re.findall(r"[A-Za-z][A-Za-z'-]*", s)) for s in sentences]
     total = max(len(words), 1)
     avg = statistics.mean(counts) if counts else 0
@@ -62,7 +62,7 @@ def analyse_style(text: str) -> dict:
     long_words = [w for w in words if len(w) >= 8]
     clause_counts = [sum((" " + s.lower() + " ").count(x) for x in CLAUSE) for s in sentences]
     complex_sentences = [s for s, c, n in zip(sentences, clause_counts, counts) if c >= 3 or n > 32]
-    transitions = [t for t in TRANSITIONS for _ in re.finditer(r"\\b" + re.escape(t) + r"\\b", text, re.I)]
+    transitions = [t for t in TRANSITIONS for _ in re.finditer(r"\b" + re.escape(t) + r"\b", text, re.I)]
     abstract = [w for w in words if re.search(r"(tion|sion|ment|ity|ness|ance|ence)$", w)]
     jargon_cluster = max((sum(len(w) >= 10 for w in re.findall(r"[A-Za-z]+", s)) for s in sentences), default=0)
     phrase_hits = [m.group(0) for p in PHRASES for m in re.finditer(re.escape(p), text, re.I)]
