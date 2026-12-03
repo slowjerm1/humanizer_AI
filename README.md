@@ -370,3 +370,19 @@ HumaniseAI is a writing-quality and detector-robustness research tool. It is not
 ## Licence
 
 MIT for the source code. Third-party data retains its own licence as described above.
+
+## Local paraphrasing and writing refinement
+
+The Paraphrasing workspace includes a local-only refinement workflow with these styles:
+
+- **Natural and authentic:** improves readability, sentence variety and flow without adding personal claims.
+- **Paraphrase:** changes wording and sentence construction while retaining the source meaning.
+- **Improve clarity:** reduces ambiguity and improves coherence.
+- **Make concise:** removes repetition while retaining evidence and qualifications.
+- **Professional / formal:** adjusts register for professional communication.
+- **Academic refinement:** improves scholarly clarity while protecting citations and technical terms.
+- **Plain language:** makes wording more accessible without discarding essential detail.
+
+The workspace can also run the existing local writing-pattern analysis and display its estimated score, confidence and explanation. Detection results are probabilistic signals, not proof of authorship. A polished, repetitive or formulaic style can occur in human writing. Refinement is intended to improve communication quality; it does not promise to change or defeat any detector result.
+
+Refinement uses the configured Ollama model on loopback and the existing protected-span mechanism. It does not send text to a hosted AI service. Review every revision for meaning, evidence, quotations and citation accuracy.
