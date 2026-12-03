@@ -386,3 +386,30 @@ The Paraphrasing workspace includes a local-only refinement workflow with these 
 The workspace can also run the existing local writing-pattern analysis and display its estimated score, confidence and explanation. Detection results are probabilistic signals, not proof of authorship. A polished, repetitive or formulaic style can occur in human writing. Refinement is intended to improve communication quality; it does not promise to change or defeat any detector result.
 
 Refinement uses the configured Ollama model on loopback and the existing protected-span mechanism. It does not send text to a hosted AI service. Review every revision for meaning, evidence, quotations and citation accuracy.
+
+
+## Explainable style diagnostics and five-mode academic refinement
+
+The Paraphrasing workspace now includes a **full style diagnostic** and a **five-version local rewrite**.
+
+### Diagnostic report
+
+The diagnostic reports measurable or reviewable signals for sentence complexity, clause stacking, sentence-length uniformity, long-word/jargon clustering, evidence interpretation, formal tone, formulaic academic phrasing, repeated paragraph openings, abstract-noun suffixes, function-word ratio, selected bigrams and generic context-neutral writing.
+
+It also lists matching phrases from a transparent review lexicon, including examples such as "machine learning models", "actionable insights", "design science research", "taken together", "decision-making process", "predictive modelling" and "web-based interface". The lexicon is intentionally inspectable and can be extended as a writing-quality aid.
+
+Stylometric observations include sentence-length statistics, estimated lexical density, long-word counts, transition density, repeated paragraph openings and qualitative notes where a reliable automatic score is not appropriate.
+
+### Five rewrite modes
+
+1. **Academic:** balanced journal-ready scholarly prose.
+2. **Formal:** institutional and policy writing.
+3. **Natural scholarly:** credible, varied PhD-level academic voice.
+4. **Concise:** shorter and clearer academic prose.
+5. **Expanded analytical:** deeper explanation and methodological reasoning where supported by the source.
+
+The rewrite prompt aims for an average sentence length of approximately 17–23 words and generally fewer than 32 words per sentence. These are flexible readability targets, not hard constraints: technical meaning, quotations, evidence, citations and necessary terminology take priority.
+
+### Important limitations
+
+The diagnostic does not calculate an AI-authorship probability. It does not assert that flagged phrases or writing patterns prove AI authorship. Some requested observations (such as "too perfect" flow or whether facts lack interpretation) require human editorial judgement and are explicitly marked for review. The tool does not promise to lower a third-party detector score or evade detection. Use it to improve clarity, specificity, argumentation and readability, then verify the revision against the original source.
