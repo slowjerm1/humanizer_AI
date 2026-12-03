@@ -11,7 +11,7 @@ from backend.app.schemas.models import (
     SummarizeRequest,
     TranslateRequest,
 )
-from backend.app.services import local_writing_tools, refinement_service
+from backend.app.services import local_writing_tools, refinement_service, style_diagnostics
 
 router = APIRouter(tags=["local-writing-tools"])
 
@@ -64,5 +64,19 @@ async def refine(payload: RefineRequest) -> dict:
         refinement_service.refine_text,
         payload.text,
         payload.task,
+        payload.llm_model,
+    )
+
+
+@router.post("/tools/diagnose-style")
+async def diagnose_style(payload: LocalWritingToolRequest) -> dict:
+    return style_diagnostics.analyse_style(payload.text)
+
+
+@router.post("/tools/refine-all")
+async def refine_all(payload: LocalWritingToolRequest) -> dict:
+    return _run(
+        style_diagnostics.refine_all_modes,
+        payload.text,
         payload.llm_model,
     )
