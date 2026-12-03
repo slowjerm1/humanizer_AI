@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai_engine.adapters.ollama import OllamaAdapter, _protect_spans, _restore_spans
+from ai_engine.adapters import ollama
 from ai_engine.config import WritingConfig
 from backend.app.core.config import settings
 
@@ -43,7 +43,7 @@ def refine_text(text: str, task: str = "natural", model: str | None = None) -> d
     if task not in TASKS:
         raise ValueError("Choose a supported refinement style.")
     config = WritingConfig()
-    masked, protected = _protect_spans(text, config)
+    masked, protected = ollama._protect_spans(text, config)
     prompt = (
         "You are a careful writing editor. Revise the source according to the task below. "
         "Preserve factual meaning, the author's position, names, dates, figures, citations, "
@@ -54,11 +54,11 @@ def refine_text(text: str, task: str = "natural", model: str | None = None) -> d
         "Return only the revised passage, without a preamble.\n\n"
         f"Task: {TASKS[task]}\n\n<source>\n{masked}\n</source>"
     )
-    adapter = OllamaAdapter(host=settings.ollama_host, model=model or settings.ollama_model)
+    adapter = ollama.OllamaAdapter(host=settings.ollama_host, model=model or settings.ollama_model)
     output = adapter.run_task(
         prompt, max_tokens=min(4096, max(512, len(text.split()) * 4 + 256))
     )
-    revised = _restore_spans(output, protected)
+    revised = ollama._restore_spans(output, protected)
     return {
         "text": revised,
         "task": task,
