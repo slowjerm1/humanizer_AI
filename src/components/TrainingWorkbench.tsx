@@ -12,9 +12,11 @@ type DatasetStatus = {
 };
 
 const API = '/api/v1';
+type DatasetExample = { id: string; text: string; label: string; source: string; input?: string; output?: string };
 
 export default function TrainingWorkbench() {
   const [status, setStatus] = useState<DatasetStatus | null>(null);
+  const [examples, setExamples] = useState<DatasetExample[]>([]);
   const [text, setText] = useState('');
   const [label, setLabel] = useState<'human' | 'ai'>('human');
   const [pairInput, setPairInput] = useState('');
@@ -27,6 +29,8 @@ export default function TrainingWorkbench() {
       const response = await fetch(`${API}/training/dataset`);
       if (!response.ok) throw new Error('FastAPI training service is unavailable.');
       setStatus(await response.json());
+      const examplesResponse = await fetch(`${API}/training/dataset/examples?limit=6`);
+      if (examplesResponse.ok) setExamples((await examplesResponse.json()).examples || []);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Unable to load training status.');
     }
@@ -103,6 +107,19 @@ export default function TrainingWorkbench() {
           ))}
         </div>
       ) : <div className="text-xs text-slate-500">Connecting to FastAPI…</div>}
+
+      <div className="rounded-lg border border-slate-200 overflow-hidden">
+        <div className="px-3 py-2 bg-slate-50 text-xs font-semibold text-[#0F3C65]">Recent dataset examples</div>
+        {examples.length ? examples.map(example => (
+          <div key={example.id} className="px-3 py-2 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-slate-500">{example.source}</span>
+              <span className={`text-[10px] font-semibold ${example.label === 'human' ? 'text-emerald-700' : 'text-violet-700'}`}>{example.label}</span>
+            </div>
+            <p className="text-xs text-slate-700 line-clamp-2">{example.text}</p>
+          </div>
+        )) : <p className="px-3 py-3 text-xs text-slate-500">No examples saved yet.</p>}
+      </div>
 
       <div className="flex flex-wrap gap-2 text-xs">
         <span className={`rounded-full px-2.5 py-1 ${status?.ollama?.available ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
