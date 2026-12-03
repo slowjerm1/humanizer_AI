@@ -133,6 +133,8 @@ export default function App() {
 
   // AI Detector, Writing Assistant, Grammar, Summarizer states
   const [toolInput, setToolInput] = useState('');
+  const toolInputRef = useRef(toolInput);
+  useEffect(() => { toolInputRef.current = toolInput; }, [toolInput]);
   const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
   const [uiNotice, setUiNotice] = useState('');
   const [aiResult, setAiResult] = useState<{
@@ -296,9 +298,11 @@ export default function App() {
 
   const handleCopy = async () => {
     if (!result?.plainText) return;
-    await navigator.clipboard.writeText(result.plainText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const success = await copyText(result.plainText);
+    if (success) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   const handleDownload = () => {
@@ -433,7 +437,7 @@ export default function App() {
       const rewritten = String(data.text || '').trim();
       if (!rewritten) throw new Error('The paraphraser returned an empty sentence.');
       // Do not overwrite edits made while the paraphrase request was running.
-      if (sourceSnapshot !== toolInput) throw new Error('The editor changed while this sentence was being rewritten. Run detection again.');
+      if (sourceSnapshot !== toolInputRef.current) throw new Error('The editor changed while this sentence was being rewritten. Run detection again.');
       const position = sourceSnapshot.indexOf(original);
       if (position < 0) throw new Error('The original sentence is no longer in the editor. Run detection again.');
       const updated = sourceSnapshot.slice(0, position) + rewritten + sourceSnapshot.slice(position + original.length);
