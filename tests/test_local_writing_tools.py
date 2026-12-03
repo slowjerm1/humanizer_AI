@@ -92,3 +92,49 @@ def test_local_writing_tool_endpoints_are_registered():
     assert "/api/v1/tools/summarize" in paths
     assert "/api/v1/tools/translate" in paths
     assert "/api/v1/tools/continue" in paths
+
+
+
+def test_refinement_uses_local_model_and_protects_citations(monkeypatch):
+    from backend.app.services import refinement_service
+
+    captured = {}
+
+    class FakeAdapter:
+        def __init__(self, host, model):
+            captured["host"] = host
+            captured["model"] = model
+
+        def run_task(self, prompt, max_tokens):
+            captured["prompt"] = prompt
+            captured["max_tokens"] = max_tokens
+            tokens = re.findall(r"HUMANISEAIKEEP\\d{5}TOKEN", prompt)
+            assert len(tokens) == 1
+            return f"Revised wording {tokens[0]}."
+
+    monkeypatch.setattr(refinement_service, "OllamaAdapter", FakeAdapter)
+    result = refinement_service.refine_text(
+        "The results are important (Smith et al., 2025).",
+        task="natural",
+        model="local-test",
+    )
+
+    assert captured["host"].startswith("http://127.0.0.1")
+    assert captured["model"] == "local-test"
+    assert "AI detector" in captured["prompt"]
+    assert "(Smith et al., 2025)" not in captured["prompt"]
+    assert result["text"] == "Revised wording (Smith et al., 2025)."
+    assert result["task"] == "natural"
+
+
+def test_refinement_rejects_unsupported_task():
+    from backend.app.services import refinement_service
+
+    with pytest.raises(ValueError, match="supported refinement"):
+        refinement_service.refine_text("Some text.", task="detector-evasion")
+
+
+def test_refinement_endpoint_is_registered():
+    from backend.app.main import app
+
+    assert "/api/v1/tools/refine" in app.openapi()["paths"]
