@@ -52,11 +52,11 @@ function makeReference(style: string, type: string, fields: Record<string, strin
   const authorYear = `${author} (${year})`;
   let harvard = '';
   if (type === 'Book') harvard = `${authorYear}. ${title}. ${fields.edition || '1st ed.'} ${publication}.`;
-  else if (type === 'Journal article') harvard = `${authorYear}. ‘${title}’, ${publication}.${doi ? ` https://doi.org/${doi.replace(/^https?:\\/\\/(doi\\.org\\/)?/i, '')}` : ''}`;
+  else if (type === 'Journal article') harvard = `${authorYear}. ‘${title}’, ${publication}.${doi ? ` https://doi.org/${doi.replace(/^https?:\/\/(doi\.org\/)?/i, '')}` : ''}`;
   else if (type === 'Website') harvard = `${authorYear}. ${title}. ${publication ? `${publication}. ` : ''}${url ? `Available at: ${url}` : ''}${access ? ` (Accessed: ${access})` : ''}.`;
   else harvard = `${authorYear}. ${title}. ${publication}.${url ? ` Available at: ${url}` : ''}`;
   if (style === 'Harvard') return harvard;
-  if (style === 'APA 7') return `${author}. (${year}). ${title}. ${publication}.${doi ? ` https://doi.org/${doi.replace(/^https?:\\/\\/(doi\\.org\\/)?/i, '')}` : url ? ` ${url}` : ''}`;
+  if (style === 'APA 7') return `${author}. (${year}). ${title}. ${publication}.${doi ? ` https://doi.org/${doi.replace(/^https?:\/\/(doi\.org\/)?/i, '')}` : url ? ` ${url}` : ''}`;
   if (style === 'MLA 9') return `${author}. “${title}.” ${publication}, ${year}.${url ? ` ${url}` : ''}`;
   if (style === 'Chicago') return `${author}. “${title}.” ${publication} (${year}).${url ? ` ${url}` : ''}`;
   if (style === 'IEEE') return `[${year}] ${author}, “${title},” ${publication}.${doi ? ` doi: ${doi}` : ''}`;
@@ -191,7 +191,7 @@ export default function AcademicWorkspace() {
         <h3 className="font-bold text-lg">Research document library</h3>
         <p className="text-sm text-slate-600">Import supported documents, open extracted text in the editor, and export saved documents from the document service.</p>
         <div className="flex flex-wrap items-center gap-3"><input type="file" accept=".txt,.md,.docx,.pdf" onChange={e => void uploadDocument(e.target.files?.[0])} className="max-w-full text-sm" /><button onClick={() => void loadDocuments()} className="rounded-full border px-3 py-2 text-xs">Refresh library</button><span className="text-xs text-slate-500">{docBusy ? 'Processing…' : docMessage}</span></div>
-        {docs.length ? <div className="divide-y rounded-xl border">{docs.map((doc, i) => <div key={doc.id || i} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{String(doc.filename || doc.name || doc.id || 'Document')}</p><p className="text-xs text-slate-500">{String(doc.created_at || '')}</p></div><button onClick={() => doc.id && void openDocument(doc.id)} className="text-xs font-semibold text-[#0F3C65]">Open in editor</button></div>)}</div> : <p className="text-xs text-slate-500">No saved documents returned by the API yet.</p>}
+        {docs.length ? <div className="divide-y rounded-xl border">{docs.map((doc, i) => <div key={doc.id || i} className="flex flex-wrap items-center justify-between gap-2 p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{String(doc.filename || doc.name || doc.id || 'Document')}</p><p className="text-xs text-slate-500">{String(doc.created_at || '')}</p></div><div className="flex flex-wrap gap-2"><button onClick={() => doc.id && void openDocument(doc.id)} className="text-xs font-semibold text-[#0F3C65]">Open in editor</button>{(['txt','docx','pdf'] as const).map(format => <a key={format} href={\`/api/v1/documents/\${encodeURIComponent(doc.id)}/export?format=\${format}\`} className="text-xs text-slate-600 underline">{format.toUpperCase()}</a>)}<button onClick={async () => { if (!doc.id) return; const response = await fetch(\`/api/v1/documents/\${encodeURIComponent(doc.id)}\`, { method: 'DELETE' }); if (response.ok) await loadDocuments(); }} className="text-xs text-red-700">Delete</button></div></div>)}</div> : <p className="text-xs text-slate-500">No saved documents returned by the API yet.</p>}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
