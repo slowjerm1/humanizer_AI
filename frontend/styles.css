@@ -260,3 +260,6 @@ ins { background: #dcfce7; color: #166534; text-decoration: none; padding: 1px 2
 .pattern-preview { border:1px solid var(--line); border-radius:9px; padding:16px; margin-top:16px; }
 .pattern-quote { white-space:pre-wrap; overflow-wrap:anywhere; background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:12px; min-height:100px; line-height:1.65; font-size:13px; }
 @media(max-width:900px){.pattern-layout{grid-template-columns:1fr;}}
+
+.sentence.pattern-flag { background:#fef0b3; box-shadow:inset 0 -2px 0 #d69b17; border-radius:3px; }
+.sentence.pattern-flag.active { outline:2px solid #d69b17; }
