@@ -70,6 +70,7 @@ def main() -> int:
                 row = compare_output(source, output, "QuillBot:manual", case["id"])
                 row["domain"] = case["domain"]
                 row["elapsed_ms"] = item.get("elapsed_ms") if isinstance(item, dict) else None
+                row["output_text"] = output
                 records.append(row)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
