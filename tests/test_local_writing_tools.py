@@ -180,6 +180,9 @@ def test_five_mode_refinement_returns_all_versions_and_protects_citations(monkey
     }
     assert len(prompts) == 5
     assert result["versions"]["academic"].endswith("(Brown et al., 2025).")
+    assert result["part_1_diagnostic"]["metrics"]["sentence_count"] == 1
+    assert set(result["part_2_versions"]) == set(result["versions"])
+    assert "complex_sentence_count" in result["part_3_stylometric_summary"]["academic"]
     assert result["model"] == "fake-local"
 
 
