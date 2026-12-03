@@ -61,7 +61,7 @@ def refine_text(text: str, task: str = "natural", model: str | None = None) -> d
         prompt, max_tokens=min(4096, max(512, len(text.split()) * 4 + 256))
     )
     revised = _restore_spans(output, protected)
-    if re.search(r"HUMANISEAIKEEP\\d{5}TOKEN", revised):
+    if re.search(r"HUMANISEAIKEEP\d{5}TOKEN", revised):
         raise ValueError("The model left an internal protected-text marker in its response.")
     return {
         "text": revised,
