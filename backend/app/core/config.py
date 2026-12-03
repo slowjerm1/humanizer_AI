@@ -6,6 +6,10 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 
 def _path(name: str, default: str) -> Path:
     return Path(os.environ.get(name, default)).expanduser()
@@ -32,11 +36,11 @@ class Settings:
     batch_workers: int = int(os.environ.get("HUMANISEAI_BATCH_WORKERS", "0"))
     # Optional local Ollama
     ollama_host: str = os.environ.get("HUMANISEAI_OLLAMA_HOST", "http://127.0.0.1:11434")
-    ollama_model: str = os.environ.get("HUMANISEAI_OLLAMA_MODEL", "qwen2.5:14b")
+    ollama_model: str = os.environ.get("HUMANISEAI_OLLAMA_MODEL", "qwen2.5:7b")
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.environ.get(
-            "HUMANISEAI_CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000"
+            "HUMANISEAI_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000"
         ).split(",")
         if origin.strip()
     )
