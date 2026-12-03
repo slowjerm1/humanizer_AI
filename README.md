@@ -417,3 +417,8 @@ The diagnostic does not calculate an AI-authorship probability. It does not asse
 ## Controlled writing-tool evaluation
 
 Use the [writing-tool benchmark protocol](docs/WRITING_TOOL_BENCHMARK.md) to compare HumaniseAI outputs with manually supplied results from other writing tools. The benchmark runs locally, exports JSON and CSV, and separates automated descriptive metrics from human judgements of meaning, grammar, clarity and factual accuracy. It does not access QuillBot or optimise AI-detector scores.
+
+
+## Automatic academic document review
+
+The **Academic Document Scanner** workspace analyses complete TXT, DOCX and PDF assignments. It reports document structure, sentence and paragraph characteristics, repeated or formulaic wording, evidence-review prompts, and an inventory of detectable citations, quotations, acronyms, numbers and units. A separate preservation check compares original and revised text for missing or changed protected spans. These checks are transparent heuristics: they do not verify source authenticity or semantic equivalence and do not infer authorship. Researchers remain responsible for approving changes. See [docs/ACADEMIC_DOCUMENT_REVIEW.md](docs/ACADEMIC_DOCUMENT_REVIEW.md).
