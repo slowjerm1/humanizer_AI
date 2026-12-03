@@ -1,0 +1,22 @@
+[
+  {
+    "id": "academic-methods-01",
+    "domain": "academic research",
+    "source": "The study examined 240 responses collected between March 2024 and June 2024. The questionnaire measured digital confidence, access to devices, and weekly use of online learning platforms. Cronbach's alpha was 0.84, indicating acceptable internal consistency. The findings should be interpreted cautiously because the sample was drawn from two universities in Ghana."
+  },
+  {
+    "id": "business-report-01",
+    "domain": "business reporting",
+    "source": "Revenue increased by 12.5% in Q3 2025, rising from £80,000 to £90,000. However, operating costs also increased by 8.2%. The management team should examine whether the additional revenue came from repeat customers or one-off contracts before changing the sales budget."
+  },
+  {
+    "id": "technical-explanation-01",
+    "domain": "technical writing",
+    "source": "The application sends a POST request to https://localhost:8000/api/v1/validate. The API checks 17 validation rules and returns a JSON response. If a record fails validation, the system stores its identifier in the quarantine log. The service uses Python, Flask and Pandera."
+  },
+  {
+    "id": "policy-communication-01",
+    "domain": "institutional policy",
+    "source": "Staff must submit the completed form by 16:00 on 15 September 2026. The department will review requests within 10 working days. Approval is not automatic, and applicants may be asked to provide additional evidence. For questions, contact policy.office@example.org."
+  }
+]
