@@ -357,3 +357,26 @@ HumaniseAI is a writing-quality and detector-robustness research tool. It is not
 ## Licence
 
 MIT for the source code. Third-party data retains its own licence as described above.
+
+## Detector-guided editing workflow
+
+The editor is designed to connect analysis with practical revision without treating an AI-likeness score as proof of authorship. The following interaction is the target workflow for the detector-guided editor enhancement:
+
+1. **Analyse the draft.** Run the local detector and display the overall estimate, uncertainty information and sentence-level findings.
+2. **Highlight review candidates.** Mark phrases or sentences associated with the detector's linguistic signals. A highlight is an explanation prompt, not a declaration that the text was written by AI.
+3. **Select and revise.** Selecting a highlighted sentence should expose focused actions such as Improve, Rewrite, Shorten and Paraphrase. The selected text is sent to the existing local writing service with the chosen mode and preservation settings.
+4. **Refresh the analysis.** After a successful rewrite, update the editor text and re-run the relevant sentence and document analysis. The score card, findings and comparison view should reflect the returned text rather than a locally fabricated score.
+5. **Review the change.** Show the before/after text and preserve citations, numbers, named entities, technical terms and meaning where the selected preservation options require them. Keep the original available for comparison or undo.
+
+### Frontend and backend responsibilities
+
+- **Frontend:** owns text selection, highlight presentation, editing actions, loading and error states, and synchronising the editor, comparison panel and score card.
+- **Backend:** remains the source of truth for rewriting, detector analysis, quality checks and response metadata. The frontend should call the existing API services rather than implement a second rewrite or scoring engine.
+- **Consistency:** use the same writing configuration and detector response contract for full-document and selected-sentence operations. A successful rewrite should trigger a fresh analysis of the updated text.
+- **Failure handling:** if a rewrite or re-analysis fails, retain the user's text, show a clear error and do not present stale results as if they describe the latest draft.
+
+### Important interpretation
+
+Highlighted signals identify linguistic patterns that may contribute to this detector's estimate. They do not establish authorship, plagiarism or misconduct. Rewriting should improve clarity and expression, not be presented as a way to guarantee that text will evade AI detection. Users should review every change and follow their institution's or publisher's rules.
+
+> **Implementation status:** This section records the intended detector-to-editor interaction and its frontend/backend acceptance behaviour. Do not treat the workflow as shipped merely because it is documented here; verify the corresponding UI, API integration and tests before marking the enhancement complete.
