@@ -62,6 +62,9 @@ const MODES: { id: ParaphraseMode; label: string; badge?: string }[] = [
   { id: 'Expand', label: 'Expand' },
   { id: 'Shorten', label: 'Shorten' },
   { id: 'Custom', label: 'Custom' },
+  { id: 'Humanize', label: 'Humanize' },
+  { id: 'Journal', label: 'Journal Style' },
+  { id: 'Critical Literature Review', label: 'Critical Literature Review' },
 ];
 
 const LANGUAGES = ['English (US)', 'English (UK)', 'French', 'Spanish', 'German', 'All'];
@@ -124,6 +127,8 @@ export default function App() {
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const [showModelModal, setShowModelModal] = useState(false);
+  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
+  const [showAccountPanel, setShowAccountPanel] = useState(false);
   const [datasetEntries, setDatasetEntries] = useState<
     { id: string; original: string; humanized: string; createdAt: string }[]
   >([]);
@@ -133,6 +138,9 @@ export default function App() {
 
   // AI Detector, Writing Assistant, Grammar, Summarizer states
   const [toolInput, setToolInput] = useState('');
+  const [translationTarget, setTranslationTarget] = useState('French');
+  const [translationResult, setTranslationResult] = useState('');
+  const [translationLoading, setTranslationLoading] = useState(false);
   const toolInputRef = useRef(toolInput);
   useEffect(() => { toolInputRef.current = toolInput; }, [toolInput]);
   const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
@@ -235,6 +243,20 @@ export default function App() {
     setIsParaphrasing(true);
     setActiveToken(null);
     try {
+      if (['Humanize', 'Journal', 'Critical Literature Review'].includes(modeToUse)) {
+        const apiMode = modeToUse === 'Humanize' ? 'human_written' : modeToUse === 'Journal' ? 'journal' : 'literature_review';
+        const response = await fetch('/api/v1/write', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: textToUse, mode: apiMode, rewrite_level: levelToUse >= 4 ? 'max' : levelToUse <= 1 ? 'quality' : 'balanced', language: language === 'English (UK)' ? 'british_english' : 'american_english', preserve_meaning: true, preserve_citations: true, preserve_structure: true, preserve_technical_terms: true, use_local_llm: ollamaStatus.connected, llm_model: ollamaStatus.connected ? ollamaStatus.activeModel : undefined }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || 'The selected writing mode failed.');
+        const output = String(payload.text || '');
+        const originalWords = textToUse.trim().split(/\\s+/).filter(Boolean).length;
+        const outputWords = output.trim().split(/\\s+/).filter(Boolean).length;
+        setResult({ tokens: [{ id: 'writing-mode-output', text: output, changed: output !== textToUse, changeType: 'structure' }], plainText: output, stats: { originalWords, paraphrasedWords: outputWords, changedCount: output === textToUse ? 0 : 1, changePercentage: output === textToUse ? 0 : 100, sentences: output.split(/[.!?]+/).filter((part: string) => part.trim()).length, characters: output.length } });
+        return;
+      }
       const resp = await fetch('/api/paraphrase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -249,9 +271,13 @@ export default function App() {
       if (!resp.ok) throw new Error('API error');
       const res: ParaphraseResult = await resp.json();
       setResult(res);
-    } catch {
-      const res = paraphraseText(textToUse, modeToUse, levelToUse, frozenWords, offset);
-      setResult(res);
+    } catch (error) {
+      if (['Humanize', 'Journal', 'Critical Literature Review'].includes(modeToUse)) {
+        setUiNotice(error instanceof Error ? error.message : 'The Python writing service is unavailable.');
+      } else {
+        const res = paraphraseText(textToUse, modeToUse, levelToUse, frozenWords, offset);
+        setResult(res);
+      }
     } finally {
       setIsParaphrasing(false);
     }
@@ -535,6 +561,19 @@ export default function App() {
     }
   };
 
+  const runTranslation = async () => {
+    if (!toolInput.trim()) return;
+    setTranslationLoading(true); setTranslationResult(''); setUiNotice('');
+    try {
+      const response = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, targetLanguage: translationTarget, sourceLanguage: 'auto' }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.detail || 'Translation failed.');
+      setTranslationResult(String(data.translatedText || ''));
+      setUiNotice('Translation completed.');
+    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Translation service is unavailable.'); }
+    finally { setTranslationLoading(false); }
+  };
+
   const runSummarize = async () => {
     if (!toolInput.trim()) return;
     setToolLoading(true);
@@ -589,12 +628,14 @@ export default function App() {
           </button>
           <button
             title="Settings"
+            onClick={() => setShowSettingsPanel(true)}
             className="p-2 text-[#FFF2BA] hover:text-white hover:bg-white/10 rounded-full transition cursor-pointer"
           >
             <Settings className="w-4 h-4" />
           </button>
           <button
             title="Account"
+            onClick={() => setShowAccountPanel(true)}
             className="w-8 h-8 rounded-full bg-[#FFF2BA] text-[#0F3C65] flex items-center justify-center font-semibold text-xs cursor-pointer"
           >
             <User className="w-4 h-4" />
@@ -1000,6 +1041,17 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            </div>
+          ) : activeTool === 'Translator' ? (
+            <div className="max-w-5xl mx-auto space-y-4">
+              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
+                <h2 className="font-bold text-lg text-[#111827] flex items-center gap-2"><Languages className="w-5 h-5 text-[#0F3C65]" /> Translator</h2>
+                <p className="text-xs text-[#6B7280]">Translate using the configured local Ollama model. Meaning, names, numbers, citations and paragraph breaks are preserved where possible.</p>
+                <div className="flex items-center gap-2"><label htmlFor="translation-target" className="text-xs font-semibold">Translate into</label><select id="translation-target" value={translationTarget} onChange={(e) => setTranslationTarget(e.target.value)} className="border border-[#D1D5DB] rounded-lg px-3 py-2 text-sm bg-white">{['English','French','Spanish','German','Portuguese','Italian','Dutch','Arabic','Chinese (Simplified)','Japanese','Korean','Hindi','Swahili','Twi'].map((lang) => <option key={lang} value={lang}>{lang}</option>)}</select></div>
+                <textarea value={toolInput} onChange={(e) => { setToolInput(e.target.value); setTranslationResult(''); }} placeholder="Enter text to translate..." className="w-full min-h-[190px] border border-[#E5E7EB] rounded-xl p-3 text-sm" />
+                <div className="flex justify-end"><button onClick={runTranslation} disabled={!toolInput.trim() || translationLoading} className="bg-[#0F3C65] hover:bg-[#0B2E4E] disabled:opacity-50 text-white text-sm font-semibold px-6 py-2 rounded-full">{translationLoading ? 'Translating…' : 'Translate'}</button></div>
+              </div>
+              {translationResult && <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><div className="flex justify-between items-center"><h3 className="font-semibold text-sm">Translation</h3><button onClick={() => void copyText(translationResult)} className="text-xs font-semibold text-[#0F3C65]">Copy translation</button></div><textarea readOnly value={translationResult} className="w-full min-h-[190px] border border-[#E5E7EB] rounded-xl p-3 text-sm" /></div>}
             </div>
           ) : activeTool === 'Writing Assistant' ? (
             <div className="max-w-5xl mx-auto space-y-4">
@@ -1625,6 +1677,8 @@ export default function App() {
           </div>
         </div>
       )}
+      {showSettingsPanel && <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setShowSettingsPanel(false)}><div role="dialog" aria-modal="true" className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}><div className="flex justify-between items-center"><h3 className="font-bold">Writing settings</h3><button onClick={() => setShowSettingsPanel(false)} aria-label="Close settings"><X className="w-5 h-5" /></button></div><p className="text-sm text-slate-600">Language convention: {language}. Frozen terms: {frozenWords.length}.</p><label className="text-xs font-semibold">English convention</label><select value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full border rounded-lg p-2 text-sm">{LANGUAGES.filter((x) => x !== 'All').map((x) => <option key={x}>{x}</option>)}</select><label className="text-xs font-semibold">Rewrite intensity: {synonymLevel}/4</label><input type="range" min="1" max="4" value={synonymLevel} onChange={(e) => setSynonymLevel(Number(e.target.value))} className="w-full" /><button onClick={() => setShowSettingsPanel(false)} className="bg-[#0F3C65] text-white rounded-full px-4 py-2 text-sm">Save settings</button></div></div>}
+      {showAccountPanel && <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setShowAccountPanel(false)}><div role="dialog" aria-modal="true" className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}><div className="flex justify-between items-center"><h3 className="font-bold">Workspace status</h3><button onClick={() => setShowAccountPanel(false)} aria-label="Close workspace status"><X className="w-5 h-5" /></button></div><p className="text-sm text-slate-600">Local workspace; account sign-in is not configured in this build.</p><p className="text-sm">Writing engine: {ollamaStatus.connected ? `Ollama (${ollamaStatus.activeModel})` : 'Deterministic local engine'}</p><p className="text-sm">Dataset entries: {datasetEntries.length}</p><button onClick={() => { setShowAccountPanel(false); loadDataset(); setShowModelModal(true); }} className="bg-[#0F3C65] text-white rounded-full px-4 py-2 text-sm">Open model and dataset tools</button></div></div>}
       {/* Ollama & Local Dataset Modal */}
       {showModelModal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
