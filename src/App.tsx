@@ -148,6 +148,16 @@ export default function App() {
   const [editorialMode, setEditorialMode] = useState('clarity');
   const [editorialBusy, setEditorialBusy] = useState<string | null>(null);
   const [editorialError, setEditorialError] = useState('');
+  const [plagiarismSourceName, setPlagiarismSourceName] = useState('Reference source');
+  const [plagiarismSourceText, setPlagiarismSourceText] = useState('');
+  const [plagiarismResult, setPlagiarismResult] = useState<any>(null);
+  const [citationAuthor, setCitationAuthor] = useState('');
+  const [citationTitle, setCitationTitle] = useState('');
+  const [citationYear, setCitationYear] = useState('');
+  const [citationPublisher, setCitationPublisher] = useState('');
+  const [citationUrl, setCitationUrl] = useState('');
+  const [citationStyle, setCitationStyle] = useState('APA 7');
+  const [citationResult, setCitationResult] = useState('');
   const [toolLoading, setToolLoading] = useState(false);
   const [showRewriteMenu, setShowRewriteMenu] = useState(false);
   const [showMoreModes, setShowMoreModes] = useState(false);
@@ -407,6 +417,32 @@ export default function App() {
     }
   };
 
+  const runPlagiarismCheck = async () => {
+    if (!toolInput.trim() || !plagiarismSourceText.trim()) return;
+    setToolLoading(true); setEditorialError(''); setPlagiarismResult(null);
+    try {
+      const response = await fetch('/api/v1/plagiarism/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, sources: [{ name: plagiarismSourceName || 'Reference source', text: plagiarismSourceText }] }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Local originality comparison failed.');
+      setPlagiarismResult(data);
+    } catch (error) { setEditorialError(error instanceof Error ? error.message : 'Originality check failed.'); }
+    finally { setToolLoading(false); }
+  };
+
+  const generateCitation = () => {
+    const author = citationAuthor.trim() || '[Author]';
+    const title = citationTitle.trim() || '[Title]';
+    const year = citationYear.trim() || 'n.d.';
+    const publisher = citationPublisher.trim();
+    const url = citationUrl.trim();
+    let output = '';
+    if (citationStyle === 'APA 7') {
+      output = author + ' (' + year + '). ' + title + '.' + (publisher ? ' ' + publisher + '.' : '') + (url ? ' ' + url : '');
+    } else {
+      output = author + '. "' + title + '."' + (publisher ? ' ' + publisher + ',' : '') + ' ' + year + '.' + (url ? ' ' + url + '.' : '');
+    }
+    setCitationResult(output);
+  };
   const runTranslation = async () => {
     if (!toolInput.trim() || !targetLanguage.trim()) return;
     setToolLoading(true); setEditorialError(''); setTranslationResult('');
