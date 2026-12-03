@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"node server/index.js\" \"vite\"",
+    "dev": "concurrently -k \"node server/index.js\" \"python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload\" \"vite\"",
     "server": "node server/index.js",
+    "api": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
