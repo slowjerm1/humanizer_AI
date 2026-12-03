@@ -10,7 +10,7 @@ type ToolAction =
   | 'Review methodology critically'
   | 'Improve critical analysis'
   | 'Improve academic coherence'
-  | 'Create a conclusion from supplied findings';
+  | 'Create a conclusion from supplied findings'\n  | 'Combine related sentences'\n  | 'Generate a problem statement'\n  | 'Generate research aims and objectives'\n  | 'Develop a literature review synthesis'\n  | 'Evaluate research limitations'\n  | 'Develop a paragraph from research notes';
 
 type DocumentItem = { id: string; filename?: string; name?: string; created_at?: string; text?: string; [key: string]: unknown };\ntype HistoryItem = { id: string; mode?: string; created_at?: string; original_excerpt?: string; output_excerpt?: string };
 
@@ -37,7 +37,7 @@ const INSTRUCTIONS: Record<ToolAction, string> = {
   'Review methodology critically': 'Critically review the described methodology for design alignment, sampling, data collection, analysis, validity, reliability, ethics and limitations. Distinguish explicit information from missing details.',
   'Improve critical analysis': 'Strengthen critical reasoning by distinguishing claims, evidence, assumptions, counterarguments and implications. Do not invent sources or findings.',
   'Improve academic coherence': 'Improve paragraph order, transitions, argument flow and terminology consistency without changing the argument or adding unsupported evidence.',
-  'Create a conclusion from supplied findings': 'Draft a conclusion based strictly on the supplied findings and objectives. Do not introduce new evidence, citations or recommendations unsupported by the text.',
+  'Create a conclusion from supplied findings': 'Draft a conclusion based strictly on the supplied findings and objectives. Do not introduce new evidence, citations or recommendations unsupported by the text.',\n  'Combine related sentences': 'Combine related sentences into clear, grammatically correct sentences. Preserve all meaning, qualifications and citations; avoid run-on sentences.',\n  'Generate a problem statement': 'Develop a focused research problem statement from the supplied context. Separate established context, the specific problem, evidence provided, consequences and the knowledge gap. Mark missing evidence instead of inventing it.',\n  'Generate research aims and objectives': 'Draft one clear research aim and a concise set of specific, measurable, logically sequenced objectives aligned with the supplied topic and research questions.',\n  'Develop a literature review synthesis': 'Synthesize the supplied studies by themes, comparing findings, methods, contexts and limitations. Identify convergence and disagreement only when supported by the supplied material. Do not invent authors, sources, findings or gaps.',\n  'Evaluate research limitations': 'Identify explicit and potential limitations in the supplied study design, data, sampling, measurement, analysis and generalisability. Distinguish confirmed limitations from issues that require author clarification.',\n  'Develop a paragraph from research notes': 'Turn the supplied notes into a coherent academic paragraph with a clear topic sentence, evidence-led development and a concluding link. Do not add unsupported claims or citations.',
 };
 
 function makeReference(style: string, type: string, fields: Record<string, string>) {
