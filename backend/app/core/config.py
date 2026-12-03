@@ -36,7 +36,7 @@ class Settings:
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.environ.get(
-            "HUMANISEAI_CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000"
+            "HUMANISEAI_CORS_ORIGINS", "http://localhost:3001,http://127.0.0.1:3001"
         ).split(",")
         if origin.strip()
     )
