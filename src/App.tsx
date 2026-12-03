@@ -172,10 +172,26 @@ export default function App() {
       body: JSON.stringify({ original: trainOriginal, humanized: trainHumanized }),
     });
     if (r.ok) {
+      // Mirror the source/target pair into the Python dataset: the source is
+      // labelled AI-generated and the reviewed rewrite is labelled human.
+      const mirrored = await Promise.all([
+        fetch('/api/v1/training/dataset/examples', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: trainOriginal, label: 'ai', input: trainOriginal, output: trainHumanized }),
+        }),
+        fetch('/api/v1/training/dataset/examples', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: trainHumanized, label: 'human' }),
+        }),
+      ]);
       setTrainOriginal('');
       setTrainHumanized('');
-      setTrainSavedMsg('Saved to local dataset!');
-      setTimeout(() => setTrainSavedMsg(''), 2500);
+      setTrainSavedMsg(mirrored.every((response) => response.ok)
+        ? 'Saved to the local dataset and Python training workspace.'
+        : 'Saved to the existing dataset; Python sync was unavailable.');
+      setTimeout(() => setTrainSavedMsg(''), 4000);
       loadDataset();
     }
   };
