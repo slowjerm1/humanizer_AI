@@ -84,11 +84,24 @@ const SAMPLE_TEXTS = [
 
 const mapPythonDetection = (report: any) => {
   const probabilities = report.probabilities || {};
+  // Treat the three detector classes as one mutually-exclusive distribution.
+  // Normalise them together so the headline AI estimate always equals the two
+  // AI-related classes and all three displayed classes total exactly 100%.
+  const rawGenerated = Math.max(0, Number(probabilities.ai_generated ?? 0) || 0);
+  const rawRefined = Math.max(0, Number(probabilities.ai_assisted_or_paraphrased ?? 0) || 0);
+  const rawHuman = Math.max(0, Number(probabilities.likely_human ?? 0) || 0);
+  const rawTotal = rawGenerated + rawRefined + rawHuman;
+  const fallbackAi = Math.min(100, Math.max(0, Number(report.score ?? 0) || 0));
+  const aiGeneratedScore = rawTotal > 0 ? Number((rawGenerated / rawTotal * 100).toFixed(1)) : fallbackAi;
+  const aiRefinedScore = rawTotal > 0 ? Number((rawRefined / rawTotal * 100).toFixed(1)) : 0;
+  // Derive the final class as the remainder to avoid rounding drift.
+  const humanScore = Number(Math.max(0, 100 - aiGeneratedScore - aiRefinedScore).toFixed(1));
+  const aiScore = Number((aiGeneratedScore + aiRefinedScore).toFixed(1));
   return {
-    aiScore: Number(report.score || 0),
-    aiGeneratedScore: Number(probabilities.ai_generated || 0),
-    aiRefinedScore: Number(probabilities.ai_assisted_or_paraphrased || 0),
-    humanScore: Number(probabilities.likely_human || 0),
+    aiScore,
+    aiGeneratedScore,
+    aiRefinedScore,
+    humanScore,
     verdict: report.category || 'Uncertain',
     triggers: (report.analysis || []).map((item: any) =>
       typeof item === 'string' ? item : item.detail || item.label || item.title || ''
@@ -939,9 +952,9 @@ export default function App() {
                       <div className="border border-[#E5E7EB] rounded-xl p-4 bg-[#FCFCFD] flex items-center justify-between gap-4">
                         <div>
                           <div className="text-3xl font-bold text-[#111827]">
-                            {aiResult ? `${aiResult.aiScore}%` : '--%'}
+                            {aiResult ? `${aiResult.aiScore.toFixed(1)}%` : '--%'}
                           </div>
-                          <div className="text-xs text-[#6B7280] mt-0.5">of text is likely AI</div>
+                          <div className="text-xs text-[#6B7280] mt-0.5">AI-related estimate</div>
                         </div>
 
                         <div className="space-y-2 text-xs flex-1 max-w-[180px]">
@@ -951,7 +964,7 @@ export default function App() {
                               AI-generated
                             </span>
                             <span className="font-semibold text-[#111827]">
-                              {aiResult ? `${aiResult.aiGeneratedScore ?? aiResult.aiScore}%` : '--%'}
+                              {aiResult ? `${aiResult.aiGeneratedScore.toFixed(1)}%` : '--%'}
                             </span>
                           </div>
                           <div className="flex items-center justify-between">
@@ -960,7 +973,7 @@ export default function App() {
                               AI-refined
                             </span>
                             <span className="font-semibold text-[#111827]">
-                              {aiResult ? `${aiResult.aiRefinedScore ?? 0}%` : '--%'}
+                              {aiResult ? `${aiResult.aiRefinedScore.toFixed(1)}%` : '--%'}
                             </span>
                           </div>
                           <div className="flex items-center justify-between">
@@ -969,12 +982,28 @@ export default function App() {
                               Human-written
                             </span>
                             <span className="font-semibold text-[#111827]">
-                              {aiResult ? `${aiResult.humanScore}%` : '--%'}
+                              {aiResult ? `${aiResult.humanScore.toFixed(1)}%` : '--%'}
                             </span>
                           </div>
                         </div>
                       </div>
+                      {aiResult && (
+                        <div className="space-y-1.5">
+                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E5E7EB] flex" role="img" aria-label={`AI-generated ${aiResult.aiGeneratedScore.toFixed(1)} percent, AI-refined ${aiResult.aiRefinedScore.toFixed(1)} percent, human-written ${aiResult.humanScore.toFixed(1)} percent`}>
+                            <div className="h-full bg-[#F59E0B]" style={{ width: `${aiResult.aiGeneratedScore}%` }} />
+                            <div className="h-full bg-[#3B82F6]" style={{ width: `${aiResult.aiRefinedScore}%` }} />
+                            <div className="h-full bg-[#0F3C65]" style={{ width: `${aiResult.humanScore}%` }} />
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-[#6B7280]">
+                            <span>AI-related: {(aiResult.aiGeneratedScore + aiResult.aiRefinedScore).toFixed(1)}%</span>
+                            <span>Classes total: 100%</span>
+                          </div>
+                        </div>
+                      )}
 
+                      {aiResult && (
+                        <p className="mt-2 text-[10px] leading-relaxed text-[#6B7280]">These are model-based text-pattern estimates, not proof of authorship. AI-generated and AI-refined are combined in the headline; rounded category values are normalised to total 100%.</p>
+                      )}
                       {aiResult && (
                         <div className="mt-4 space-y-3 max-h-60 overflow-y-auto pr-1">
                           {aiResult.triggers && aiResult.triggers.length > 0 && (
