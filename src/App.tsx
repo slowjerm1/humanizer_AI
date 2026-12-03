@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import TrainingWorkbench from './components/TrainingWorkbench';
 import {
   Sparkles,
   CheckCircle2,
@@ -1500,6 +1501,7 @@ export default function App() {
                   </div>
                 )}
               </div>
+              <TrainingWorkbench />
             </div>
           </div>
         </div>
