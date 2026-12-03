@@ -141,6 +141,15 @@ export default function App() {
   const [translationTarget, setTranslationTarget] = useState('French');
   const [translationResult, setTranslationResult] = useState('');
   const [translationLoading, setTranslationLoading] = useState(false);
+  const [plagiarismSourceName, setPlagiarismSourceName] = useState('Reference source');
+  const [plagiarismSourceText, setPlagiarismSourceText] = useState('');
+  const [plagiarismResult, setPlagiarismResult] = useState<any>(null);
+  const [citationAuthor, setCitationAuthor] = useState('');
+  const [citationYear, setCitationYear] = useState('');
+  const [citationTitle, setCitationTitle] = useState('');
+  const [citationPublication, setCitationPublication] = useState('');
+  const [citationDoi, setCitationDoi] = useState('');
+  const [citationResult, setCitationResult] = useState('');
   const toolInputRef = useRef(toolInput);
   useEffect(() => { toolInputRef.current = toolInput; }, [toolInput]);
   const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
@@ -559,6 +568,25 @@ export default function App() {
     } finally {
       setToolLoading(false);
     }
+  };
+
+  const runPlagiarismCheck = async () => {
+    if (!toolInput.trim() || !plagiarismSourceText.trim()) return;
+    setToolLoading(true); setPlagiarismResult(null); setUiNotice('');
+    try {
+      const response = await fetch('/api/v1/plagiarism/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toolInput, sources: [{ name: plagiarismSourceName || 'Reference source', text: plagiarismSourceText }] }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Originality comparison failed.');
+      setPlagiarismResult(data);
+    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Originality comparison failed.'); }
+    finally { setToolLoading(false); }
+  };
+
+  const generateHarvardCitation = () => {
+    const author = citationAuthor.trim(); const year = citationYear.trim(); const title = citationTitle.trim(); const publication = citationPublication.trim();
+    if (!author || !year || !title || !publication) { setUiNotice('Enter author, year, title and publication details to generate a Harvard reference.'); return; }
+    const citation = author + ' (' + year + ') ' + title + '. ' + publication + (citationDoi.trim() ? '. https://doi.org/' + citationDoi.trim().replace(/^https?:\\/\\/doi\\.org\\//i, '') : '.');
+    setCitationResult(citation); setUiNotice('Harvard-style reference generated. Check the source details against your institution’s guide.');
   };
 
   const runTranslation = async () => {
@@ -1042,6 +1070,12 @@ export default function App() {
                 </div>
               </div>
             </div>
+          ) : activeTool === 'Humanizer Flow' ? (
+            <div className="max-w-5xl mx-auto space-y-4"><div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Humanizer Flow</h2><p className="text-xs text-slate-600">Rewrite, audit the result and review the changes. This workflow does not promise to bypass AI detectors.</p><textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste your draft..." className="w-full min-h-[220px] border rounded-xl p-3 text-sm" /><div className="flex justify-end"><button onClick={runHumanizeLoop} disabled={!toolInput.trim() || toolLoading} className="bg-[#0F3C65] text-white rounded-full px-6 py-2 text-sm disabled:opacity-50">{toolLoading ? 'Rewriting and checking…' : 'Humanize and review'}</button></div></div></div>
+          ) : activeTool === 'Plagiarism Checker' ? (
+            <div className="max-w-5xl mx-auto space-y-4"><div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Plagiarism / source-overlap checker</h2><p className="text-xs text-slate-600">Compares your draft only with the reference text you provide. It does not search the internet or certify originality.</p><textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste your document..." className="w-full min-h-[150px] border rounded-xl p-3 text-sm" /><input value={plagiarismSourceName} onChange={(e) => setPlagiarismSourceName(e.target.value)} placeholder="Reference source name" className="w-full border rounded-lg p-2 text-sm" /><textarea value={plagiarismSourceText} onChange={(e) => setPlagiarismSourceText(e.target.value)} placeholder="Paste the comparison source..." className="w-full min-h-[130px] border rounded-xl p-3 text-sm" /><div className="flex justify-end"><button onClick={runPlagiarismCheck} disabled={!toolInput.trim() || !plagiarismSourceText.trim() || toolLoading} className="bg-[#0F3C65] text-white rounded-full px-6 py-2 text-sm disabled:opacity-50">{toolLoading ? 'Comparing…' : 'Compare sources'}</button></div></div>{plagiarismResult && <div className="bg-white border rounded-2xl p-5 space-y-2"><div className="font-semibold">Similarity: {plagiarismResult.overall_similarity}% ({plagiarismResult.level})</div><p className="text-xs text-slate-600">{plagiarismResult.scope}</p>{plagiarismResult.matches?.map((match: any, i: number) => <div key={i} className="border-t pt-2 text-sm"><b>{match.source}</b> · {match.similarity}% · {match.matched_words} matched words<p className="text-xs text-slate-600">{match.excerpt_text}</p></div>)}</div>}</div>
+          ) : activeTool === 'Citation Generator' ? (
+            <div className="max-w-3xl mx-auto bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Harvard citation generator</h2><p className="text-xs text-slate-600">Creates a basic Harvard-style reference for a book, journal article or report. Verify punctuation and required fields against your university’s Harvard guide.</p><input value={citationAuthor} onChange={(e) => setCitationAuthor(e.target.value)} placeholder="Author / organisation (e.g. Smith, J.)" className="w-full border rounded-lg p-2 text-sm" /><input value={citationYear} onChange={(e) => setCitationYear(e.target.value)} placeholder="Year" className="w-full border rounded-lg p-2 text-sm" /><input value={citationTitle} onChange={(e) => setCitationTitle(e.target.value)} placeholder="Title of work" className="w-full border rounded-lg p-2 text-sm" /><input value={citationPublication} onChange={(e) => setCitationPublication(e.target.value)} placeholder="Journal, publisher or website details" className="w-full border rounded-lg p-2 text-sm" /><input value={citationDoi} onChange={(e) => setCitationDoi(e.target.value)} placeholder="DOI (optional)" className="w-full border rounded-lg p-2 text-sm" /><button onClick={generateHarvardCitation} className="bg-[#0F3C65] text-white rounded-full px-5 py-2 text-sm">Generate Harvard reference</button>{citationResult && <div className="border rounded-xl p-3 text-sm"><p>{citationResult}</p><button onClick={() => void copyText(citationResult)} className="mt-2 text-xs font-semibold text-[#0F3C65]">Copy reference</button></div>}</div>
           ) : activeTool === 'Translator' ? (
             <div className="max-w-5xl mx-auto space-y-4">
               <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
