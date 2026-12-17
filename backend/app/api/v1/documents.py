@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 
 from ai_engine.config import WritingConfig, WritingMode
 from backend.app.services import document_service
@@ -17,8 +18,12 @@ async def upload_document(
 ) -> dict:
     data = await file.read()
     try:
-        return document_service.upload(
-            data, file.filename or "document.txt", file.content_type, ocr=ocr
+        return await run_in_threadpool(
+            document_service.upload,
+            data,
+            file.filename or "document.txt",
+            file.content_type,
+            ocr=ocr,
         )
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -43,7 +48,9 @@ async def batch_documents(
     ]
     return {
         "operation": operation,
-        "results": document_service.batch_upload(payload, operation, config, ocr=ocr),
+        "results": await run_in_threadpool(
+            document_service.batch_upload, payload, operation, config, ocr=ocr
+        ),
     }
 
 
@@ -77,7 +84,7 @@ async def export_document(document_id: str, format: str = Query("txt", pattern="
 
 
 @router.post("/documents/{document_id}/rewrite")
-async def rewrite_document(document_id: str, config: dict | None = None) -> dict:
+def rewrite_document(document_id: str, config: dict | None = None) -> dict:
     try:
         return document_service.rewrite_document(document_id, WritingConfig.from_dict(config))
     except FileNotFoundError as exc:

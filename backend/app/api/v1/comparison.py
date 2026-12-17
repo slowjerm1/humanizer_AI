@@ -11,10 +11,11 @@ router = APIRouter(tags=["comparison"])
 
 
 @router.post("/compare")
-async def compare(request: CompareRequest) -> dict:
+def compare(request: CompareRequest) -> dict:
     return comparison_service.compare(request)
 
 
 @router.post("/quality/check")
-async def quality_check(request: QualityRequest) -> dict:
+def quality_check(request: QualityRequest) -> dict:
+    # Sync handlers keep the optional grammar/similarity models off the loop.
     return quality_service.check(request)

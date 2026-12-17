@@ -10,7 +10,7 @@ from ai_engine.quality import quality_check
 from backend.app.core.config import settings
 from backend.app.schemas.models import WriteRequest
 from backend.app.services import cache_service, history_service
-from backend.app.services.model_service import engine_fingerprint, get_engine, get_writer
+from backend.app.services.model_service import engine_fingerprint, get_engine, get_writer_chain
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +32,27 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
     if mode_override:
         config.mode = config.mode.__class__(mode_override)
 
-    use_llm = bool(config.use_local_llm)
-    writer = get_writer(use_local_llm=use_llm)
-    engine_name = getattr(writer, "name", "HumaniseAI Deterministic Writer")
+    use_local_llm = bool(config.use_local_llm)
+    use_cloud_llm = bool(request.use_cloud_llm)
+    use_crew = bool(getattr(request, "use_crew", False))
+    use_llm = use_local_llm or use_cloud_llm or use_crew
+    writers = get_writer_chain(
+        use_local_llm=use_local_llm,
+        use_cloud_llm=use_cloud_llm,
+        provider=request.llm_provider,
+        model=config.llm_model,
+        use_crew=use_crew,
+    )
+    engine_name = "HumaniseAI Deterministic Writer"
+
+    if use_crew:
+        engine_key = f"crew|{settings.ollama_model}"
+    elif use_cloud_llm:
+        engine_key = f"cloud|{request.llm_provider or settings.cloud_llm_provider}|{config.llm_model or ''}"
+    elif use_local_llm:
+        engine_key = f"ollama|{config.llm_model or settings.ollama_model}"
+    else:
+        engine_key = engine_fingerprint()
 
     config_dict = config.to_dict()
     text_hash = hashlib.sha256(request.text.encode("utf-8")).hexdigest()
@@ -42,12 +60,17 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
         {
             "text_sha256": text_hash,
             "config": config_dict,
-            "engine": engine_fingerprint() if not use_llm else f"ollama|{config.llm_model or settings.ollama_model}",
+            "engine": engine_key,
         }
     )
     use_cache = len(request.text) >= settings.cache_min_chars and not use_llm
     # LLM results are not cached by default (model may change); deterministic stays cached.
     started = time.perf_counter()
+    used_llm = False
+    used_local_llm = False
+    used_cloud_llm = False
+    provider_used: str | None = None
+    model_used: str | None = None
     cached = cache_service.get("writing", cache_key) if use_cache else None
     if isinstance(cached, dict) and {"text", "changes", "warnings", "quality"} <= set(cached):
         output_text = cached["text"]
@@ -55,27 +78,54 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
         warnings = cached["warnings"]
         quality = cached["quality"]
         cache_hit = True
-        used_llm = False
     else:
-        used_llm = False
-        try:
-            result = writer.process(request.text, config)
-            used_llm = use_llm and hasattr(writer, "name") and "Ollama" in getattr(writer, "name", "")
-        except Exception as exc:
-            if use_llm:
-                logger.warning("Local LLM failed (%s); falling back to deterministic engine", exc)
-                result = get_engine().process(request.text, config)
-                used_llm = False
-            else:
-                raise
+        writer = None
+        result = None
+        failed: list[str] = []
+        for candidate in writers:
+            try:
+                result = candidate.process(request.text, config)
+                writer = candidate
+                break
+            except Exception as exc:  # noqa: BLE001 - fail over to the next engine
+                label = getattr(candidate, "provider", None) or getattr(candidate, "name", "writer")
+                logger.warning("Writer %s failed (%s); trying next available engine", label, exc)
+                failed.append(str(label))
+        if result is None:
+            result = get_engine().process(request.text, config)
+        # An LLM produced the output only when one was requested and the
+        # selected writer is actually a generative adapter.
+        used_llm = bool(writer is not None and getattr(writer, "is_generative_llm", False) and use_llm)
+        used_cloud_llm = used_llm and bool(getattr(writer, "third_party_llm", False))
+        used_local_llm = used_llm and not used_cloud_llm
+        provider_used = getattr(writer, "provider", None) if used_cloud_llm else None
+        if used_llm:
+            engine_name = getattr(writer, "name", engine_name)
+            model_used = config.llm_model or getattr(writer, "model", None)
         output_text = result.text
         changes = _changes(result)
         warnings = list(result.warnings)
+        if failed and writer is not None:
+            used_label = getattr(writer, "provider", None) or getattr(writer, "name", "the next engine")
+            warnings.append(
+                f"{', '.join(failed)} was unavailable or rate-limited; used {used_label} instead."
+            )
         if use_llm and not used_llm:
-            warnings.append("Local LLM was requested but unavailable; deterministic engine was used.")
+            warnings.append(
+                "A local or cloud LLM was requested but unavailable; deterministic engine was used."
+            )
+        elif use_cloud_llm and used_local_llm and not failed:
+            warnings.append(
+                "No cloud provider is configured; the local Ollama model was used instead."
+            )
+        if used_cloud_llm:
+            warnings.append(
+                "Cloud LLM in use: the text was sent to a third-party API. "
+                "Do not use this mode for confidential or unpublished material without consent."
+            )
         if config.mode.value in {"journal", "literature_review"} and not used_llm:
             warnings.append(
-                "Deterministic mode only applies conservative language edits. Full journal-style editing or critical literature synthesis requires an available local Ollama model; verify all analysis and references yourself."
+                "Deterministic mode only applies conservative language edits. Full journal-style editing or critical literature synthesis requires an available local or cloud model; verify all analysis and references yourself."
             )
         quality = quality_check(request.text, output_text)
         cache_hit = False
@@ -94,8 +144,8 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
         warning = (
             "Task-specific instructions were supplied, but the deterministic writing engine "
             "cannot interpret arbitrary instructions. The result may contain general academic "
-            "language edits only; connect and enable a local Ollama model to perform the "
-            "requested task, then review the result."
+            "language edits only; connect and enable an available local or cloud model to perform "
+            "the requested task, then review the result."
         )
         if warning not in warnings:
             warnings.append(warning)
@@ -120,6 +170,9 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
         "quality": quality,
         "duration_ms": duration_ms,
         "cached": cache_hit,
-        "engine": engine_name if used_llm else "HumaniseAI Deterministic Writer",
-        "used_local_llm": used_llm,
+        "engine": engine_name,
+        "used_local_llm": used_local_llm,
+        "used_cloud_llm": used_cloud_llm,
+        "provider": provider_used,
+        "llm_model": model_used,
     }

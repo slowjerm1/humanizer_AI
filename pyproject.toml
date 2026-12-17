@@ -42,6 +42,25 @@ dependencies = [
 
 [project.optional-dependencies]
 ml = ["scikit-learn>=1.4", "joblib>=1.3"]
+hf = ["transformers>=4.40", "torch>=2.2"]
+perplexity = ["transformers>=4.40", "torch>=2.2", "evaluate>=0.4"]
+semantic = ["sentence-transformers>=2.7"]
+nlp = ["nltk>=3.8", "spacy>=3.7"]
+grammar = ["language-tool-python>=2.8"]
+# Core crewai only. crewai-tools is deliberately omitted - this adapter never
+# calls a tool, and the extra would add pymupdf/onnxruntime/chromadb on top of
+# crewai's own dependencies.
+agents = ["crewai>=0.60"]
+# Everything that upgrades output quality in one install.
+quality = [
+    "transformers>=4.40",
+    "torch>=2.2",
+    "evaluate>=0.4",
+    "sentence-transformers>=2.7",
+    "nltk>=3.8",
+    "spacy>=3.7",
+    "language-tool-python>=2.8",
+]
 ocr = ["pytesseract>=0.3.10", "pdf2image>=1.17"]
 dev = [
     "pytest>=8.0",

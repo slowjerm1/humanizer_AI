@@ -13,6 +13,7 @@ class WritingAdapter(ABC):
 
     name: str = "adapter"
     third_party_llm: bool = False
+    is_generative_llm: bool = False
 
     @abstractmethod
     def process(self, text: str, config: WritingConfig) -> WritingResult:

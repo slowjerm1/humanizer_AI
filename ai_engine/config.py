@@ -278,6 +278,7 @@ class WritingConfig:
     # Optional local LLM (Ollama). Deterministic engine remains the default.
     use_local_llm: bool = False
     llm_model: str | None = None
+    llm_provider: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -290,6 +291,8 @@ class WritingConfig:
             raise TypeError("seed must be an integer")
         if self.llm_model:
             self.extra["llm_model"] = self.llm_model
+        if self.llm_provider:
+            self.extra["llm_provider"] = self.llm_provider
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)

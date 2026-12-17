@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { makeReference, REFERENCE_STYLES, REFERENCE_TYPES } from '../utils/references';
 
 type ToolAction =
   | 'Proofread and polish'
@@ -59,29 +60,6 @@ const INSTRUCTIONS: Record<ToolAction, string> = {
   'Evaluate research limitations': 'Identify explicit and potential limitations in the supplied study design, data, sampling, measurement, analysis and generalisability. Distinguish confirmed limitations from issues that require author clarification.',
   'Develop a paragraph from research notes': 'Turn the supplied notes into a coherent academic paragraph with a clear topic sentence, evidence-led development and a concluding link. Do not add unsupported claims or citations.',
 };
-
-function makeReference(style: string, type: string, fields: Record<string, string>) {
-  const author = fields.author.trim();
-  const year = fields.year.trim() || 'n.d.';
-  const title = fields.title.trim();
-  const publication = fields.publication.trim();
-  const doi = fields.doi.trim();
-  const url = fields.url.trim();
-  const access = fields.access.trim();
-  if (!author || !title) return 'Enter at least an author or organisation and a title.';
-  const authorYear = `${author} (${year})`;
-  let harvard = '';
-  if (type === 'Book') harvard = `${authorYear}. ${title}. ${fields.edition || '1st ed.'} ${publication}.`;
-  else if (type === 'Journal article') harvard = `${authorYear}. ‘${title}’, ${publication}.${doi ? ` https://doi.org/${doi.replace(/^https?:\/\/(doi\.org\/)?/i, '')}` : ''}`;
-  else if (type === 'Website') harvard = `${authorYear}. ${title}. ${publication ? `${publication}. ` : ''}${url ? `Available at: ${url}` : ''}${access ? ` (Accessed: ${access})` : ''}.`;
-  else harvard = `${authorYear}. ${title}. ${publication}.${url ? ` Available at: ${url}` : ''}`;
-  if (style === 'Harvard') return harvard;
-  if (style === 'APA 7') return `${author}. (${year}). ${title}. ${publication}.${doi ? ` https://doi.org/${doi.replace(/^https?:\/\/(doi\.org\/)?/i, '')}` : url ? ` ${url}` : ''}`;
-  if (style === 'MLA 9') return `${author}. “${title}.” ${publication}, ${year}.${url ? ` ${url}` : ''}`;
-  if (style === 'Chicago') return `${author}. “${title}.” ${publication} (${year}).${url ? ` ${url}` : ''}`;
-  if (style === 'IEEE') return `[${year}] ${author}, “${title},” ${publication}.${doi ? ` doi: ${doi}` : ''}`;
-  return `${authorYear}. ${title}. ${publication}.`;
-}
 
 export default function AcademicWorkspace() {
   const [source, setSource] = useState('');
@@ -312,8 +290,8 @@ export default function AcademicWorkspace() {
         <div className="flex items-center justify-between gap-2"><h3 className="font-bold text-lg">Recent writing history</h3><button onClick={() => void loadHistory()} className="text-xs underline">Refresh</button></div>{history.length ? <div className="divide-y rounded-xl border">{history.map(item => <div key={item.id} className="p-3"><div className="flex justify-between gap-2 text-xs"><b>{item.mode || "Writing session"}</b><span className="text-slate-500">{item.created_at || ""}</span></div><p className="mt-1 text-xs text-slate-600">{item.output_excerpt || item.original_excerpt || "Saved session"}</p><button onClick={async () => { const response = await fetch(`/api/v1/history/writing/${encodeURIComponent(item.id)}`); const data = await response.json(); if (response.ok) { setSource(String(data.original_text || "")); setOutput(String(data.output_text || "")); } }} className="mt-1 text-xs font-semibold text-[#0F3C65]">Restore session</button></div>)}</div> : <p className="text-xs text-slate-500">No saved writing sessions yet.</p>}<h3 className="font-bold text-lg">Multi-style reference generator</h3>
         <p className="text-xs text-slate-600">Creates a formatted draft reference from supplied metadata. It does not discover or verify publication records.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="text-xs font-semibold">Citation style<select value={style} onChange={e => setStyle(e.target.value)} className="mt-1 w-full rounded-lg border p-2 text-sm">{['Harvard','APA 7','MLA 9','Chicago','IEEE','Vancouver'].map(x => <option>{x}</option>)}</select></label>
-          <label className="text-xs font-semibold">Source type<select value={type} onChange={e => setType(e.target.value)} className="mt-1 w-full rounded-lg border p-2 text-sm">{['Journal article','Book','Website','Report'].map(x => <option>{x}</option>)}</select></label>
+          <label className="text-xs font-semibold">Citation style<select value={style} onChange={e => setStyle(e.target.value)} className="mt-1 w-full rounded-lg border p-2 text-sm">{REFERENCE_STYLES.map(x => <option key={x}>{x}</option>)}</select></label>
+          <label className="text-xs font-semibold">Source type<select value={type} onChange={e => setType(e.target.value)} className="mt-1 w-full rounded-lg border p-2 text-sm">{REFERENCE_TYPES.map(x => <option key={x}>{x}</option>)}</select></label>
           {([['author','Author / organisation'],['year','Year'],['title','Title'],['publication','Journal / publisher / site'],['edition','Edition (books)'],['doi','DOI'],['url','URL'],['access','Access date']] as const).map(([key,label]) => <label key={key} className="text-xs font-semibold">{label}<input value={fields[key]} onChange={e => setFields(old => ({...old,[key]:e.target.value}))} className="mt-1 w-full rounded-lg border p-2 text-sm" /></label>)}
         </div>
         <button onClick={() => setReference(makeReference(style,type,fields))} className="rounded-full bg-[#0F3C65] px-4 py-2 text-sm font-semibold text-white">Generate reference</button>

@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 
 from ai_engine.textutils import (
+    FUNCTION_WORDS,
     WORD_RE,
     Span,
     _comma_conjunction_index,
@@ -74,17 +75,25 @@ def replace_spans(text: str, replacements: list[tuple[int, int, str]]) -> str:
     return text
 
 
-def preserve_inflection(source: str, target: str) -> str:
-    """Match a substitution target's endings to the word it replaces."""
+def preserve_inflection(source: str, target: str, pos: str | None = None) -> str:
+    """Match a substitution target's endings to the word it replaces.
+
+    The verb endings ("ing"/"ed") are only carried over when the replaced word
+    is a verb or its part of speech is unknown. A gerund or a noun that merely
+    ends in "-ing" (e.g. the noun "farming" -> "husbandry") must not become
+    "husbandrying", so a word tagged as any other part of speech only takes a
+    plural "s".
+    """
     src, tgt = source.lower(), target.lower()
     if " " in tgt or len(tgt) < 3:
         return target
-    if src.endswith("ing") and not tgt.endswith("ing"):
-        stem = tgt[:-1] if tgt.endswith("e") else tgt
-        return stem + "ing"
-    if src.endswith("ed") and not tgt.endswith(("ed", "ing")):
-        stem = tgt[:-1] if tgt.endswith("e") else tgt
-        return stem + "ed"
+    if pos in (None, "v"):
+        if src.endswith("ing") and not tgt.endswith("ing"):
+            stem = tgt[:-1] if tgt.endswith("e") else tgt
+            return stem + "ing"
+        if src.endswith("ed") and not tgt.endswith(("ed", "ing")):
+            stem = tgt[:-1] if tgt.endswith("e") else tgt
+            return stem + "ed"
     if src.endswith("s") and not src.endswith(("ss", "us", "is")) and not tgt.endswith("s"):
         return tgt + "s"
     return target
@@ -202,6 +211,63 @@ class LexicalSubstitution(Transform):
             target = preserve_case(span.text, target)
             replacements.append((span.start, span.end, target))
             _record(changes, self.name, span.text, target)
+        return TransformResult(replace_spans(text, replacements), changes)
+
+
+class PosSynonymSubstitution(Transform):
+    """Swap whole words for WordNet synonyms of the *same part of speech*.
+
+    Unlike :class:`LexicalSubstitution`, which draws on a hand-checked rewrite
+    lexicon, this widens coverage using NLTK WordNet. The POS constraint keeps
+    the swap grammatical (a noun never becomes a verb), so it stays safe for a
+    meaning-preserving rewrite. It is a no-op when WordNet is not installed.
+    """
+
+    name = "pos_synonym"
+
+    def apply(self, text: str, rng: random.Random) -> TransformResult:
+        from ai_engine.synonyms import synonym_candidates, tag_positions
+
+        # Read each candidate's part of speech from its in-context usage when a
+        # spaCy model is present; otherwise positions is None and WordNet's
+        # dominant sense is used.
+        positions = tag_positions(text)
+        spans = [
+            span
+            for span in word_spans(text)
+            if len(span.text) > 4
+            and span.text.isalpha()
+            and span.text.lower() not in FUNCTION_WORDS
+            and not is_probable_proper_noun(text, span.start, span.text)
+        ]
+        chosen = set(take(len(spans), self.rate, rng))
+        replacements: list[tuple[int, int, str]] = []
+        changes: list[Change] = []
+        seen_sources: set[str] = set()
+        for index, span in enumerate(spans):
+            if index not in chosen:
+                continue
+            if span.text.lower() in seen_sources:
+                continue
+            pos = positions.get(span.start) if positions else None
+            options = synonym_candidates(span.text, pos=pos)
+            if not options:
+                continue
+            option = rng.choice(options)
+            # Only verbs carry real inflections ("deploys" -> "utilises",
+            # "warming" -> "heating"). A noun that merely ends in "-ing"
+            # ("farming" -> "husbandry") must not become "husbandrying", so
+            # preserve_inflection is told the part of speech and only applies
+            # verb endings to verbs; everything else keeps the bare synonym.
+            target = preserve_inflection(span.text, option, pos)
+            if target.lower().rstrip("s") == span.text.lower().rstrip("s"):
+                continue
+            seen_sources.add(span.text.lower())
+            target = preserve_case(span.text, target)
+            replacements.append((span.start, span.end, target))
+            _record(changes, self.name, span.text, target)
+        if not replacements:
+            return TransformResult(text, [])
         return TransformResult(replace_spans(text, replacements), changes)
 
 

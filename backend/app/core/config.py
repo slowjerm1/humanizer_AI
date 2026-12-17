@@ -37,6 +37,11 @@ class Settings:
     # Optional local Ollama
     ollama_host: str = os.environ.get("HUMANISEAI_OLLAMA_HOST", "http://127.0.0.1:11434")
     ollama_model: str = os.environ.get("HUMANISEAI_OLLAMA_MODEL", "qwen2.5:7b")
+    # Optional third-party cloud LLMs (free tiers). Empty keys disable them.
+    cloud_llm_provider: str = os.environ.get("HUMANISEAI_CLOUD_PROVIDER", "groq")
+    groq_api_key: str = os.environ.get("GROQ_API_KEY", "")
+    openrouter_api_key: str = os.environ.get("OPENROUTER_API_KEY", "")
+    gemini_api_key: str = os.environ.get("GEMINI_API_KEY", "")
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.environ.get(

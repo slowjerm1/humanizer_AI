@@ -17,19 +17,20 @@ router = APIRouter(tags=["assistant"])
 
 
 @router.post("/readiness")
-async def readiness(payload: QuotesRequest) -> dict:
+def readiness(payload: QuotesRequest) -> dict:
     """Explain what makes a text read as machine-written, with actions."""
     return readiness_audit(payload.text)
 
 
 @router.post("/coach")
-async def coach(payload: CoachRequest) -> dict:
-    """Rewrite, re-audit and repeat until the audit is clean or budget runs out."""
+def coach(payload: CoachRequest) -> dict:
+    # Sync handler: the rewrite/re-detect loop is heavy, so it runs in the
+    # threadpool rather than blocking the event loop.
     return coach_service.coach(payload)
 
 
 @router.post("/plagiarism/check")
-async def plagiarism(payload: PlagiarismRequest) -> dict:
+def plagiarism(payload: PlagiarismRequest) -> dict:
     sources = [source.model_dump() for source in payload.sources]
     if payload.folder:
         try:

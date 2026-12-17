@@ -8,9 +8,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ai_engine.textutils import sentence_spans
+from detection_engine.attribution_model import AttributionModel, load_attribution_model
+from detection_engine.calibration import Calibration, load_calibration
 from detection_engine.classifier import TrainedDetector, load_trained_detector
 from detection_engine.features import extract_features
 from detection_engine.heuristics import (
+    attribution,
     category,
     explanation_bullets,
     probabilities,
@@ -18,6 +21,8 @@ from detection_engine.heuristics import (
     score_sentence,
     uncertainty,
 )
+from detection_engine.perplexity import compute_perplexity
+from detection_engine.providers import run_external_checks
 from detection_engine.reports import new_report_id
 
 MODEL_NAME = "HAI-DX"
@@ -27,10 +32,21 @@ HEURISTIC_VERSION = "4.1-heuristic"
 class DetectionService:
     """Analyse text for AI-like linguistic characteristics."""
 
-    def __init__(self, trained: TrainedDetector | None | bool = None) -> None:
+    def __init__(
+        self,
+        trained: TrainedDetector | None | bool = None,
+        calibration: Calibration | None | bool = None,
+        attribution_model: AttributionModel | None | bool = None,
+    ) -> None:
         if trained is True or trained is None:
             trained = load_trained_detector()
         self.trained = trained
+        if calibration is True or calibration is None:
+            calibration = load_calibration()
+        self.calibration = calibration or None
+        if attribution_model is True or attribution_model is None:
+            attribution_model = load_attribution_model()
+        self.attribution_model = attribution_model or None
 
     @property
     def model_version(self) -> str:
@@ -44,12 +60,52 @@ class DetectionService:
         features = extract_features(text)
         return round(score_features(features)[0], 2)
 
+    def _probabilities(self, score: float) -> dict[str, float]:
+        """Use the fitted band when calibration is present, else the defaults."""
+        if self.calibration:
+            return self.calibration.probabilities(score)
+        return probabilities(score)
+
+    def _attribution(self, text: str, features, score: float) -> dict[str, object]:
+        """Prefer a trained attribution classifier; fall back to weak cues."""
+        if self.attribution_model is not None:
+            return self._trained_attribution(text)
+        block = attribution(text, features, score)
+        block["source"] = "heuristic_cues"
+        return block
+
+    def _trained_attribution(self, text: str) -> dict[str, object]:
+        ranked = self.attribution_model.predict(text)  # type: ignore[union-attr]
+        top = ranked[0] if ranked else {"model": "indeterminate", "probability": 0.0}
+        runner = ranked[1] if len(ranked) > 1 else None
+        probability = float(top["probability"])
+        confidence = "moderate" if probability >= 0.5 else "low"
+        summary = (
+            f"Most consistent with {top['model']} "
+            f"({round(probability * 100)}% confidence"
+            + (f"; next {runner['model']} {round(float(runner['probability']) * 100)}%)" if runner else ")")
+        )
+        return {
+            "confidence": confidence,
+            "family": top["model"],
+            "cue_count": len(ranked),
+            "cues": [f"{item['model']} {round(float(item['probability']) * 100)}%" for item in ranked[:3]],
+            "summary": summary,
+            "note": (
+                "Statistical estimate from a locally trained classifier. Instruction-tuned "
+                "models converge stylistically, so treat low-confidence results as indeterminate."
+            ),
+            "probabilities": ranked,
+            "source": "trained_classifier",
+        }
+
     def analyse(
         self,
         text: str,
         include_sentences: bool = True,
         include_paragraphs: bool = True,
         report_id: str | None = None,
+        include_external: bool = False,
     ) -> dict[str, Any]:
         features = extract_features(text)
         heuristic_score, signals = score_features(features)
@@ -101,8 +157,13 @@ class DetectionService:
             "model": {"name": MODEL_NAME, "version": self.model_version},
             "score": score,
             "category": category(score),
-            "probabilities": probabilities(score),
+            "probabilities": self._probabilities(score),
+            "calibration": {
+                "active": bool(self.calibration),
+                "metrics": self.calibration.metrics if self.calibration else None,
+            },
             "uncertainty": uncertainty(features, signals, score),
+            "attribution": self._attribution(text, features, score),
             "features": features.to_dict(),
             "signals": [
                 {
@@ -130,4 +191,9 @@ class DetectionService:
                 "They are not a definitive verdict."
             ),
         }
+        if include_external:
+            report["external_checks"] = run_external_checks(text)
+            # A second *measured* signal, independent of the heuristic: how
+            # predictable the text is under a reference language model.
+            report["perplexity"] = compute_perplexity(text)
         return report

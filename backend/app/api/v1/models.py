@@ -7,28 +7,59 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from ai_engine.robustness import RAID_RATES, apply_attack, robustness_report
-from backend.app.schemas.models import RobustnessRequest, TrainDetectorRequest
+from backend.app.schemas.models import (
+    AttributionTrainRequest,
+    CalibrationRequest,
+    CloudProviderTestRequest,
+    DetectionFeedbackRequest,
+    DetectorTestRequest,
+    RobustnessRequest,
+    TrainDetectorRequest,
+)
 from backend.app.services import cache_service, model_service
 from detection_engine.classifier import train_from_csv
+from detection_engine.providers import run_external_checks
 
 router = APIRouter(tags=["models"])
 
 
 @router.get("/models/status")
-async def status() -> dict:
+def status() -> dict:
     return model_service.model_status()
 
 
+@router.post("/models/feedback")
+def feedback(request: DetectionFeedbackRequest) -> dict:
+    """Record a user-verified label for later detector retraining."""
+    return model_service.record_feedback(request.text, request.label, request.note)
+
+
+@router.post("/models/train-from-feedback")
+def train_from_feedback() -> dict:
+    try:
+        return model_service.train_from_feedback()
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/models/reload")
-async def reload_models() -> dict:
+def reload_models() -> dict:
     model_service.reload_models()
     cache_service.clear("writing")
     cache_service.clear("detection")
     return {"reloaded": True, "status": model_service.model_status()}
 
 
+@router.post("/models/test-provider")
+def test_provider(request: CloudProviderTestRequest) -> dict:
+    try:
+        return model_service.test_cloud_provider(request.provider, request.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/models/train-detector")
-async def train_detector(request: TrainDetectorRequest) -> dict:
+def train_detector(request: TrainDetectorRequest) -> dict:
     if not Path(request.csv_path).exists():
         raise HTTPException(status_code=404, detail=f"CSV not found: {request.csv_path}")
     try:
@@ -44,8 +75,44 @@ async def train_detector(request: TrainDetectorRequest) -> dict:
     return {"trained": True, "metadata": metadata}
 
 
+@router.get("/models/detectors")
+def detectors() -> dict:
+    """Live state of the detection stack: calibration, attribution, externals."""
+    return model_service.detector_overview()
+
+
+@router.post("/models/train-attribution")
+def train_attribution(request: AttributionTrainRequest) -> dict:
+    if not Path(request.csv_path).exists():
+        raise HTTPException(status_code=404, detail=f"CSV not found: {request.csv_path}")
+    try:
+        return model_service.train_attribution(
+            request.csv_path, request.text_column, request.label_column
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/models/calibrate")
+def calibrate(request: CalibrationRequest) -> dict:
+    if not Path(request.csv_path).exists():
+        raise HTTPException(status_code=404, detail=f"CSV not found: {request.csv_path}")
+    try:
+        return model_service.calibrate_detector(
+            request.csv_path, request.text_column, request.label_column
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/models/test-detectors")
+def test_detectors(request: DetectorTestRequest) -> dict:
+    """Run every configured external detector on a sample of text."""
+    return {"results": run_external_checks(request.text, request.providers)}
+
+
 @router.get("/robustness/attacks")
-async def attacks() -> dict:
+def attacks() -> dict:
     return {
         "attacks": [
             {"name": name, "default_rate": rate}
@@ -59,7 +126,7 @@ async def attacks() -> dict:
 
 
 @router.post("/robustness/attack")
-async def attack(request: RobustnessRequest) -> dict:
+def attack(request: RobustnessRequest) -> dict:
     if not request.attack:
         raise HTTPException(status_code=400, detail="Specify an attack name")
     try:
@@ -82,6 +149,6 @@ async def attack(request: RobustnessRequest) -> dict:
 
 
 @router.post("/robustness/evaluate")
-async def evaluate(request: RobustnessRequest) -> dict:
+def evaluate(request: RobustnessRequest) -> dict:
     detector = model_service.get_detector()
     return robustness_report(request.text, detector.score, seed=request.seed)

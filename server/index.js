@@ -656,7 +656,10 @@ app.get('/api/ollama/status', async (_req, res) => {
     if (!resp.ok) throw new Error('Ollama not ready');
     const data = await resp.json();
     const models = (data.models || []).map((m) => m.name);
-    return res.json({ connected: true, models, activeModel: models[0] || OLLAMA_MODEL });
+    // Prefer the configured model when it is actually installed, so the whole app
+    // uses the same local model instead of whichever one Ollama lists first.
+    const activeModel = models.includes(OLLAMA_MODEL) ? OLLAMA_MODEL : models[0] || OLLAMA_MODEL;
+    return res.json({ connected: true, models, activeModel });
   } catch {
     return res.json({ connected: false, models: [], activeModel: 'local-engine' });
   }

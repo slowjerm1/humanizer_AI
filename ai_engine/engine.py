@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from ai_engine import resources
 from ai_engine.config import LanguageConvention, Register, WritingConfig
 from ai_engine.lexicon import Lexicon, load_lexicon
+from ai_engine.synonyms import wordnet_available
 from ai_engine.textutils import is_probable_proper_noun, normalize_spacing, word_spans
 from ai_engine.transforms import (
     ArticleAgreement,
@@ -25,6 +26,7 @@ from ai_engine.transforms import (
     MarkerCleanup,
     ParagraphInsertion,
     PhraseSubstitution,
+    PosSynonymSubstitution,
     SentenceMerge,
     SentenceRestructure,
     SentenceSplit,
@@ -201,6 +203,11 @@ class WritingEngine:
             transforms.append(PhraseSubstitution("shorten", FILLERS, rates["shorten"]))
         if rates["lexical"] > 0:
             transforms.append(LexicalSubstitution(rates["lexical"], self.lexicon))
+            # WordNet widens coverage beyond the checked rewrite lexicon, but
+            # only for the paraphrasing policies and only when the corpus is
+            # installed. POS filtering keeps every swap grammatical.
+            if wordnet_available() and policy["sentence_policy"] in {"restructure", "vary"}:
+                transforms.append(PosSynonymSubstitution(min(0.3, rates["lexical"] * 0.5)))
         # Register-specific vocabulary: formal modes upgrade everyday verbs,
         # simple/casual modes downgrade them. This is what makes the registers
         # readable as different voices rather than different probabilities.

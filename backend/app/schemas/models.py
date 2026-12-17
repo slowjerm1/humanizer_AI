@@ -33,6 +33,11 @@ class WriteRequest(BaseModel):
     # Optional local LLM (Ollama). Default remains the deterministic engine.
     use_local_llm: bool = False
     llm_model: str | None = Field(default=None, max_length=120)
+    # Optional third-party cloud LLM provider (Groq/OpenRouter/Gemini).
+    use_cloud_llm: bool = False
+    llm_provider: str | None = Field(default=None, max_length=40)
+    # Optional CrewAI multi-agent backend (runs on the local Ollama server).
+    use_crew: bool = False
 
     def to_config(self) -> WritingConfig:
         return WritingConfig(
@@ -50,6 +55,7 @@ class WriteRequest(BaseModel):
             seed=self.seed,
             use_local_llm=self.use_local_llm,
             llm_model=self.llm_model,
+            llm_provider=self.llm_provider,
         )
 
 
@@ -58,6 +64,7 @@ class DetectRequest(BaseModel):
     include_sentences: bool = True
     include_paragraphs: bool = True
     include_readiness: bool = True
+    include_external: bool = False
 
 
 class CompareRequest(BaseModel):
@@ -91,6 +98,38 @@ class TrainDetectorRequest(BaseModel):
     text_column: str = "text"
     label_column: str = "label"
 
+
+class AttributionTrainRequest(BaseModel):
+    """Train the multi-class generator-attribution model from a labelled CSV."""
+
+    csv_path: str
+    text_column: str = "text"
+    label_column: str = "label"
+
+
+class CalibrationRequest(BaseModel):
+    """Fit the score->probability calibration from a labelled CSV."""
+
+    csv_path: str
+    text_column: str = "text"
+    label_column: str = "label"
+
+
+class DetectorTestRequest(BaseModel):
+    """Run the configured external detectors on a sample of text."""
+
+    text: str = Field(..., min_length=1, max_length=200_000)
+    providers: list[str] | None = None
+
+
+class DetectionFeedbackRequest(BaseModel):
+    """A user-verified label used to retrain the local detector."""
+
+    text: str = Field(..., min_length=1, max_length=200_000)
+    label: str = Field(..., pattern="^(ai|human|mixed)$")
+    note: str = Field(default="", max_length=500)
+
+
 class CoachRequest(BaseModel):
     """Rewrite-and-verify request: iteratively audit and improve the output."""
 
@@ -103,6 +142,8 @@ class CoachRequest(BaseModel):
     seed: int = 42
     use_local_llm: bool = False
     llm_model: str | None = Field(default=None, max_length=120)
+    use_cloud_llm: bool = False
+    llm_provider: str | None = Field(default=None, max_length=40)
 
     def to_write_request(self, text: str, mode: str) -> WriteRequest:
         return WriteRequest(
@@ -113,6 +154,8 @@ class CoachRequest(BaseModel):
             seed=self.seed,
             use_local_llm=self.use_local_llm,
             llm_model=self.llm_model,
+            use_cloud_llm=self.use_cloud_llm,
+            llm_provider=self.llm_provider,
         )
 
 
@@ -134,3 +177,8 @@ class ContinueRequest(BaseModel):
 
 class QuotesRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=400_000)
+
+
+class CloudProviderTestRequest(BaseModel):
+    provider: str = Field(..., max_length=40)
+    model: str | None = Field(default=None, max_length=120)

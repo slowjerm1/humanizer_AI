@@ -7,19 +7,42 @@ adapter or detector can be managed without changing the API.
 
 from __future__ import annotations
 
+import csv
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ai_engine.adapters.cloud import CLOUD_PROVIDERS, CloudAdapter, provider_catalogue, test_provider
+from ai_engine.adapters.crew import CrewAdapter
 from ai_engine.adapters.ollama import OllamaAdapter, ollama_available
 from ai_engine.engine import WritingEngine, build_engine
 from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
 from backend.app.database import db
 from backend.app.services import cache_service
-from detection_engine.classifier import load_trained_detector
+from detection_engine.attribution_model import (
+    load_attribution_model,
+    train_attribution_from_csv,
+)
+from detection_engine.calibration import fit_from_csv as fit_calibration_from_csv
+from detection_engine.calibration import load_calibration
+from detection_engine.classifier import load_trained_detector, train_from_csv
+from detection_engine.providers import detector_catalogue
 from detection_engine.service import DetectionService
 from document_processing.ocr import ocr_status
 
 _engine: WritingEngine | None = None
 _detector: DetectionService | None = None
 _ollama: OllamaAdapter | None = None
+_cloud: CloudAdapter | None = None
+_crew: CrewAdapter | None = None
+
+# Map a cloud provider id to the settings attribute holding its API key.
+_CLOUD_KEY_ATTRS = {
+    "groq": "groq_api_key",
+    "openrouter": "openrouter_api_key",
+    "gemini": "gemini_api_key",
+}
 
 
 def get_engine() -> WritingEngine:
@@ -39,13 +62,154 @@ def get_ollama_adapter() -> OllamaAdapter:
     return _ollama
 
 
-def get_writer(use_local_llm: bool = False):
-    """Return the appropriate writer (LLM adapter or deterministic engine)."""
+def get_crew_adapter() -> CrewAdapter:
+    global _crew
+    if _crew is None:
+        _crew = CrewAdapter(host=settings.ollama_host, model=settings.ollama_model)
+    return _crew
+
+
+def get_cloud_adapter(provider: str | None = None, model: str | None = None) -> CloudAdapter:
+    """Return a cloud LLM adapter.
+
+    The default (provider-less) adapter is cached; an explicit provider always
+    returns a fresh instance so the cache is not clobbered.
+    """
+    global _cloud
+    if provider is None and _cloud is not None:
+        return _cloud
+    resolved = provider or settings.cloud_llm_provider
+    api_key = getattr(settings, _CLOUD_KEY_ATTRS.get(resolved, ""), "")
+    adapter = CloudAdapter(provider=resolved, model=model, api_key=api_key)
+    if provider is None:
+        _cloud = adapter
+    return adapter
+
+
+def get_writer_chain(
+    use_local_llm: bool = False,
+    use_cloud_llm: bool = False,
+    provider: str | None = None,
+    model: str | None = None,
+    use_crew: bool = False,
+) -> list:
+    """Ordered writers to try, most-preferred first.
+
+    Cloud requests fail over automatically: the requested provider first, then
+    every other cloud provider whose API key is configured, then the local
+    Ollama model. The caller falls back to the deterministic engine when this
+    list is empty or every entry fails.
+
+    A local-only request never escalates to a cloud provider, because that
+    would send the text off the machine without the user asking for it.
+    """
+    chain: list = []
+    if use_crew:
+        adapter = get_crew_adapter()
+        if adapter.available():
+            chain.append(adapter)
+        return chain
     if use_local_llm:
         adapter = get_ollama_adapter()
         if adapter.available():
-            return adapter
-    return get_engine()
+            chain.append(adapter)
+        return chain
+    if use_cloud_llm:
+        requested = (provider or "").strip() or settings.cloud_llm_provider
+        if requested not in CLOUD_PROVIDERS:
+            requested = None
+        ordered = ([requested] if requested else []) + [
+            pid for pid in CLOUD_PROVIDERS if pid != requested
+        ]
+        for pid in ordered:
+            if not getattr(settings, _CLOUD_KEY_ATTRS.get(pid, ""), ""):
+                continue
+            chain.append(
+                get_cloud_adapter(
+                    provider=pid,
+                    model=model if pid == requested else None,
+                )
+            )
+        ollama = get_ollama_adapter()
+        if ollama.available():
+            chain.append(ollama)
+    return chain
+
+
+def test_cloud_provider(provider: str, model: str | None = None) -> dict:
+    """Run a minimal live connection check against a cloud provider."""
+    api_key = getattr(settings, _CLOUD_KEY_ATTRS.get(provider, ""), "")
+    return test_provider(provider=provider, model=model, api_key=api_key)
+
+
+def feedback_path() -> Path:
+    return settings.storage_dir / "detection_feedback.csv"
+
+
+def feedback_stats() -> dict:
+    """Summarise the collected detection-feedback examples."""
+    path = feedback_path()
+    counts = {"ai": 0, "human": 0, "mixed": 0}
+    total = 0
+    if path.exists():
+        try:
+            with path.open("r", encoding="utf-8", newline="") as handle:
+                for row in csv.DictReader(handle):
+                    label = (row.get("label") or "").strip().lower()
+                    if label in counts:
+                        counts[label] += 1
+                        total += 1
+        except OSError:
+            pass
+    return {
+        "path": str(path),
+        "counts": counts,
+        "total": total,
+        # The classifier needs a balanced binary split; 'mixed' rows are excluded.
+        "trainable": counts["ai"] >= 10 and counts["human"] >= 10,
+    }
+
+
+def record_feedback(text: str, label: str, note: str = "") -> dict:
+    """Append a user-verified label so the detector can later be retrained."""
+    path = feedback_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    is_new = not path.exists()
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        if is_new:
+            writer.writerow(["text", "label", "note", "created_at"])
+        writer.writerow([text, label, note, datetime.now(timezone.utc).isoformat()])
+    return feedback_stats()
+
+
+def train_from_feedback() -> dict:
+    """Train the detector from accumulated feedback (ai/human rows only)."""
+    stats = feedback_stats()
+    if not stats["trainable"]:
+        raise ValueError(
+            "Need at least 10 'ai' and 10 'human' feedback examples before training."
+        )
+    filtered = settings.storage_dir / "detection_feedback_training.csv"
+    rows = 0
+    with feedback_path().open("r", encoding="utf-8", newline="") as src, filtered.open(
+        "w", encoding="utf-8", newline=""
+    ) as dst:
+        reader = csv.DictReader(src)
+        writer = csv.DictWriter(dst, fieldnames=["text", "label"])
+        writer.writeheader()
+        for row in reader:
+            label = (row.get("label") or "").strip().lower()
+            text = (row.get("text") or "").strip()
+            if label in {"ai", "human"} and text:
+                writer.writerow({"text": text, "label": label})
+                rows += 1
+    if rows < 20:
+        raise ValueError("Not enough usable ai/human rows to train a detector.")
+    metadata = train_from_csv(str(filtered), text_column="text", label_column="label")
+    reload_models()
+    cache_service.clear("detection")
+    return {"trained": True, "examples": rows, "metadata": metadata}
 
 
 def get_detector() -> DetectionService:
@@ -55,15 +219,130 @@ def get_detector() -> DetectionService:
     return _detector
 
 
+def train_attribution(csv_path: str, text_column: str = "text", label_column: str = "label") -> dict:
+    """Train the multi-class generator-attribution model and reload the detector."""
+    metadata = train_attribution_from_csv(
+        csv_path,
+        text_column=text_column,
+        label_column=label_column,
+        output_dir=settings.model_dir / "detection_models",
+    )
+    reload_models()
+    cache_service.clear("detection")
+    return {"trained": True, "metadata": metadata}
+
+
+def calibrate_detector(csv_path: str, text_column: str = "text", label_column: str = "label") -> dict:
+    """Fit the score->probability calibration from a labelled CSV and reload."""
+    detector = get_detector()
+    result = fit_calibration_from_csv(
+        csv_path,
+        text_column=text_column,
+        label_column=label_column,
+        score_fn=detector.score,
+        output_dir=settings.model_dir / "detection_models",
+    )
+    reload_models()
+    cache_service.clear("detection")
+    return result
+
+
+def detector_overview() -> dict:
+    """Live state of the detection stack: calibration, attribution, externals."""
+    calibration = load_calibration(settings.model_dir / "detection_models")
+    attribution = load_attribution_model(settings.model_dir / "detection_models")
+    return {
+        "calibration": {
+            "active": calibration is not None,
+            "metrics": calibration.metrics if calibration else None,
+        },
+        "attribution": {
+            "active": attribution is not None,
+            "classes": attribution.classes if attribution else [],
+            "metrics": (attribution.metadata.get("metrics") if attribution else None),
+        },
+        "benchmark": load_benchmark(),
+        "external_detectors": detector_catalogue(),
+        "quality_extras": quality_extras_status(),
+    }
+
+
+def quality_extras_status() -> dict:
+    """Report which optional quality/measurement extras are installed.
+
+    Every entry is advisory: the pipeline works without any of them, so the UI
+    can show what is active and how to enable the rest instead of silently
+    degrading.
+    """
+    from ai_engine.grammar import grammar_available
+    from ai_engine.similarity import similarity_available
+    from ai_engine.synonyms import wordnet_available
+    from detection_engine.perplexity import perplexity_available
+
+    return {
+        "perplexity": {
+            "id": "perplexity",
+            "label": "Perplexity (GPT-2)",
+            "available": perplexity_available(),
+            "kind": "measurement",
+            "note": "Measured AI-likeness signal on the detection report.",
+            "install": "pip install 'humaniseai[perplexity]'",
+        },
+        "semantic_similarity": {
+            "id": "semantic_similarity",
+            "label": "Semantic similarity (sentence-transformers)",
+            "available": similarity_available(),
+            "kind": "measurement",
+            "note": "Meaning-preservation guard across a rewrite.",
+            "install": "pip install 'humaniseai[semantic]'",
+        },
+        "grammar": {
+            "id": "grammar",
+            "label": "Grammar & style (LanguageTool)",
+            "available": grammar_available(),
+            "kind": "quality",
+            "note": "Local proofreader used to audit rewritten text.",
+            "install": "pip install 'humaniseai[grammar]'",
+        },
+        "wordnet_synonyms": {
+            "id": "wordnet_synonyms",
+            "label": "POS-filtered synonyms (NLTK WordNet)",
+            "available": wordnet_available(),
+            "kind": "quality",
+            "note": "Controlled synonym expansion for paraphrasing modes.",
+            "install": "pip install 'humaniseai[nlp]' then python -m nltk.downloader wordnet omw-1.4",
+        },
+    }
+
+
+def benchmark_path() -> Path:
+    return settings.model_dir / "detection_models" / "benchmark.json"
+
+
+def load_benchmark() -> dict | None:
+    """Read the last measured benchmark (written by training/scripts/evaluate_detector)."""
+    path = benchmark_path()
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def reload_models() -> None:
-    global _engine, _detector, _ollama
+    global _engine, _detector, _ollama, _cloud, _crew
     _engine = None
     _detector = None
     _ollama = None
+    _cloud = None
+    _crew = None
 
 
 def engine_fingerprint() -> str:
     """Identify the writing configuration for safe cache invalidation."""
+    from ai_engine.synonyms import wordnet_available
+
     engine = get_engine()
     path = lexicon_path()
     try:
@@ -71,7 +350,11 @@ def engine_fingerprint() -> str:
         lexicon_stamp = f"{stat.st_mtime_ns}:{stat.st_size}"
     except OSError:
         lexicon_stamp = "bundled"
-    return f"writer-v1|{engine.lexicon.source}|{engine.lexicon.size}|{lexicon_stamp}"
+    # WordNet availability changes paraphrasing output, so it belongs in the key.
+    return (
+        f"writer-v1|{engine.lexicon.source}|{engine.lexicon.size}|"
+        f"{lexicon_stamp}|wordnet={wordnet_available()}"
+    )
 
 
 def detector_fingerprint() -> str:
@@ -79,7 +362,14 @@ def detector_fingerprint() -> str:
     detector = get_detector()
     directory = settings.model_dir / "detection_models"
     artifacts = []
-    for name in ("model.joblib", "vectorizer.joblib", "metadata.json"):
+    for name in (
+        "model.joblib",
+        "vectorizer.joblib",
+        "metadata.json",
+        "calibration.json",
+        "attribution_model.joblib",
+        "attribution_metadata.json",
+    ):
         path = directory / name
         try:
             stat = path.stat()
@@ -95,6 +385,7 @@ def model_status() -> dict:
     trained_metadata = detector.trained.metadata if detector.trained else None
     detection_dir = settings.model_dir / "detection_models"
     ollama = get_ollama_adapter()
+    providers = provider_catalogue()
     return {
         "writing_engine": {
             "name": "HumaniseAI Deterministic Writer",
@@ -108,6 +399,14 @@ def model_status() -> dict:
             "asset_lexicon_present": lexicon_path().exists(),
         },
         "local_llm": ollama.status(),
+        "crew_llm": get_crew_adapter().status(),
+        "cloud_llm": {
+            "name": "Cloud LLM",
+            "third_party_llm": True,
+            "available": any(entry["configured"] for entry in providers),
+            "default_provider": settings.cloud_llm_provider,
+            "providers": providers,
+        },
         "detection_engine": {
             "name": "HAI-DX",
             "version": detector.model_version,
@@ -115,7 +414,24 @@ def model_status() -> dict:
             "third_party_llm": False,
             "trained_metadata": trained_metadata,
             "model_directory": str(detection_dir),
+            "feedback": feedback_stats(),
+            "calibration": {
+                "active": detector.calibration is not None,
+                "metrics": detector.calibration.metrics if detector.calibration else None,
+            },
+            "attribution": {
+                "active": detector.attribution_model is not None,
+                "classes": detector.attribution_model.classes if detector.attribution_model else [],
+                "metrics": (
+                    detector.attribution_model.metadata.get("metrics")
+                    if detector.attribution_model
+                    else None
+                ),
+            },
+            "external_detectors": detector_catalogue(),
+            "benchmark": load_benchmark(),
         },
+        "quality_extras": quality_extras_status(),
         "paths": {
             "data": str(data_dir()),
             "storage": str(settings.storage_dir),
@@ -129,7 +445,8 @@ def model_status() -> dict:
             "base_models_directory": str(settings.model_dir / "base_models"),
             "writing_adapters_directory": str(settings.model_dir / "writing_adapters"),
             "note": (
-                "Optional local Ollama models can be used when use_local_llm=true. "
+                "Optional generative models can be used when use_local_llm=true "
+                "(local Ollama) or use_cloud_llm=true (third-party cloud provider). "
                 "The deterministic engine remains the default and always works offline."
             ),
         },

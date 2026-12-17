@@ -15,7 +15,7 @@ import urllib.request
 from typing import Any
 
 from ai_engine.adapters.base import WritingAdapter
-from ai_engine.config import WritingConfig, WritingMode
+from ai_engine.config import LanguageConvention, WritingConfig, WritingMode
 from ai_engine.engine import WritingResult
 from ai_engine.transforms import Change
 
@@ -23,6 +23,16 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_HOST = os.environ.get("HUMANISEAI_OLLAMA_HOST", "http://127.0.0.1:11434")
 DEFAULT_MODEL = os.environ.get("HUMANISEAI_OLLAMA_MODEL", "qwen2.5:14b")
+
+# Inference options applied to every local rewrite. `think` is disabled so a
+# reasoning-capable model returns the rewritten text instead of its scratchpad.
+DEFAULT_LLM_OPTIONS: dict[str, Any] = {
+    "temperature": 0.6,
+    "top_p": 0.9,
+    "top_k": 40,
+    "repeat_penalty": 1.1,
+    "num_ctx": 4096,
+}
 
 
 def ollama_available(host: str | None = None, timeout: float = 1.5) -> bool:
@@ -50,7 +60,8 @@ def _chat(host: str, model: str, messages: list[dict], options: dict | None = No
         "model": model,
         "messages": messages,
         "stream": False,
-        "options": options or {"temperature": 0.4, "num_predict": 2048},
+        "think": False,
+        "options": options or dict(DEFAULT_LLM_OPTIONS),
     }
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
@@ -80,9 +91,15 @@ MODE_INSTRUCTIONS = {
         "Preserve all author-date citations and distinguish evidence from interpretation."
     ),
     WritingMode.HUMAN_WRITTEN: (
-        "Rewrite the text so it sounds naturally human-written. "
-        "Vary sentence length and rhythm, reduce formulaic academic phrasing, "
-        "prefer everyday but precise vocabulary, and keep the original meaning."
+        "Rewrite the text so it reads like one specific person wrote it, not an AI assistant. "
+        "Vary sentence length sharply: mix a few very short sentences with longer ones so the "
+        "rhythm stays uneven rather than metronomic. Remove formulaic connectors and framing "
+        "(for example moreover, furthermore, additionally, in conclusion, in summary, "
+        "'it is important to note', 'delve', 'tapestry', 'landscape', 'realm', 'crucial', "
+        "'pivotal'). Prefer plain concrete verbs over nominalisations and passive constructions. "
+        "Use contractions where the register allows them, and do not stack hedges "
+        "('may potentially possibly'). Never open two consecutive sentences with the same "
+        "framing. Keep the author's meaning, facts, numbers and citations exactly."
     ),
     WritingMode.ACADEMIC: (
         "Rewrite in a clear scholarly academic register. "
@@ -122,6 +139,27 @@ def _build_prompt(text: str, config: WritingConfig) -> str:
     if config.preserve_structure:
         constraints.append("Preserve the original paragraph and list structure where possible.")
 
+    if mode == WritingMode.HUMAN_WRITTEN:
+        constraints.append(
+            "Do not start consecutive sentences with the same word or the same framing device."
+        )
+        constraints.append(
+            "Avoid these stock phrases entirely: moreover, furthermore, additionally, "
+            "in conclusion, in summary, it is important to note, it is worth noting, "
+            "delve, tapestry, landscape, realm, crucial, pivotal, 'not only ... but also'."
+        )
+
+    if config.language == LanguageConvention.BRITISH_ENGLISH:
+        constraints.append(
+            "Use British English spelling and usage throughout "
+            "(e.g. colour, centre, organise, whilst, -ise endings)."
+        )
+    elif config.language == LanguageConvention.AMERICAN_ENGLISH:
+        constraints.append(
+            "Use American English spelling and usage throughout "
+            "(e.g. color, center, organize, while, -ize endings)."
+        )
+
     return (
         f"{instruction}\n\n"
         + "\n".join(f"- {c}" for c in constraints)
@@ -132,12 +170,13 @@ def _build_prompt(text: str, config: WritingConfig) -> str:
 class OllamaAdapter(WritingAdapter):
     name = "Ollama Local LLM"
     third_party_llm = False  # runs entirely on the user's machine
+    is_generative_llm = True
 
     def __init__(
         self,
         host: str | None = None,
         model: str | None = None,
-        temperature: float = 0.4,
+        temperature: float = 0.6,
     ) -> None:
         self.host = (host or DEFAULT_HOST).rstrip("/")
         self.model = model or DEFAULT_MODEL
@@ -175,6 +214,7 @@ class OllamaAdapter(WritingAdapter):
                 model,
                 messages=[{"role": "user", "content": prompt}],
                 options={
+                    **DEFAULT_LLM_OPTIONS,
                     "temperature": self.temperature,
                     "num_predict": max(512, min(4096, len(text.split()) * 3)),
                 },

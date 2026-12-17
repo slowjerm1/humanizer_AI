@@ -1,0 +1,99 @@
+
+  [32m[1mVITE[22m v6.4.6[39m  [2mready in [0m[1m1726[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5173[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://10.151.181.224:[1m5173[22m/[39m
+[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
+[2m7:49:29 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mpyproject.toml[22m
+[2m7:52:31 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mpyproject.toml[22m
+[2m8:08:41 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/isapi/doc/isapi.html[22m
+[2m8:08:42 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/readme.html[22m
+[2m8:08:42 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/COM_Records.html[22m
+[2m8:08:42 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/docindex.html[22m
+[2m8:08:42 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/GeneratedSupport.html[22m
+[2m8:08:42 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/index.html[22m
+[2m8:08:42 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/misc.html[22m
+[2m8:08:43 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/package.html[22m
+[2m8:08:43 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/PythonCOM.html[22m
+[2m8:08:43 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/QuickStartClientCom.html[22m
+[2m8:08:43 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/QuickStartServerCom.html[22m
+[2m8:08:43 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32com/HTML/variant.html[22m
+[2m8:08:44 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32comext/axscript/demos/client/asp/interrupt/test.html[22m
+[2m8:08:44 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2m.venv/Lib/site-packages/win32comext/axscript/demos/client/asp/interrupt/test1.html[22m
+[2m9:44:44 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtsconfig.tsbuildinfo[22m
+[2m11:04:54 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/writing.py[22m
+[2m11:05:00 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/detection.py[22m
+[2m11:05:07 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/detection.py[22m
+[2m11:05:15 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/detection.py[22m
+[2m11:05:22 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/assistant.py[22m
+[2m11:05:30 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/comparison.py[22m
+[2m11:05:40 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/models.py[22m
+[2m11:05:53 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/documents.py[22m
+[2m11:06:06 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/training.py[22m
+[2m11:06:17 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/documents.py[22m
+[2m11:06:23 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/documents.py[22m
+[2m11:06:28 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/documents.py[22m
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/training/dataset[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/training/dataset[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/training/dataset[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/training/dataset[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:50 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:50 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:50 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:06:50 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:07:32 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mstorage/reports/HAI-DX4K-2026-12-17-K0GK.html[22m
+[2m11:12:11 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mdetection_engine/perplexity.py[22m
+[2m11:12:20 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/similarity.py[22m
+[2m11:15:18 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mdetection_engine/providers.py[22m
+[2m11:15:24 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mdetection_engine/providers.py[22m
+[2m11:15:59 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mstorage/reports/HAI-DX4K-2026-12-17-MSFF.html[22m
+[2m11:17:42 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m11:23:52 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/write[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2m11:26:22 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m11:26:28 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m11:26:45 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m11:35:47 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtsconfig.tsbuildinfo[22m
+[2m11:36:09 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mstorage/reports/HAI-DX4K-2026-12-17-30D7.html[22m
+[2m11:39:43 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mstorage/reports/HAI-DX4K-2026-12-17-CF09.html[22m

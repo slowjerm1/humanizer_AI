@@ -33,6 +33,7 @@ import {
   MoreHorizontal,
   ChevronRight,
   Zap,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   paraphraseText,
@@ -40,6 +41,7 @@ import {
   type ParaphraseResult,
   type ParaphraseToken,
 } from './utils/paraphraser';
+import { makeReference, REFERENCE_STYLES, REFERENCE_TYPES } from './utils/references';
 
 type SidebarTool =
   | 'Paraphraser'
@@ -69,7 +71,7 @@ const MODES: { id: ParaphraseMode; label: string; badge?: string }[] = [
   { id: 'Critical Literature Review', label: 'Critical Literature Review' },
 ];
 
-const LANGUAGES = ['English (US)', 'English (UK)', 'French', 'Spanish', 'German', 'All'];
+const LANGUAGES = ['English (UK)', 'English (US)'];
 
 const SAMPLE_TEXTS = [
   {
@@ -82,31 +84,265 @@ const SAMPLE_TEXTS = [
   },
 ];
 
-const mapPythonDetection = (report: any) => {
-  // The current detector emits one heuristic AI-pattern score (0–100).
-  // It does not have a validated classifier for separating AI-generated from
-  // AI-edited text, so do not invent a three-way probability split.
-  const aiScore = Math.min(100, Math.max(0, Number(report.score ?? 0) || 0));
-  const humanScore = Number((100 - aiScore).toFixed(2));
+type DetectionSignal = {
+  key: string;
+  label: string;
+  value: number;
+  weight: number;
+  detail: string;
+};
+
+type DetectionReport = {
+  aiScore: number;
+  humanScore: number;
+  mixedScore: number;
+  probabilities: {
+    ai_generated: number;
+    ai_assisted_or_paraphrased: number;
+    likely_human: number;
+  };
+  verdict: string;
+  confidence: string;
+  margin: number;
+  lowerBound: number;
+  upperBound: number;
+  modelVersion: string;
+  wordCount: number;
+  triggers: string[];
+  signals: DetectionSignal[];
+  flaggedPhrases: string[];
+  sentences: { text: string; aiProbability: number; reason: string }[];
+  attribution: {
+    confidence: string;
+    family: string;
+    cueCount: number;
+    cues: string[];
+    summary: string;
+    note: string;
+    source: string;
+  } | null;
+  calibration: {
+    active: boolean;
+    metrics: Record<string, any> | null;
+  };
+  externalChecks: {
+    id: string;
+    label: string;
+    kind: string;
+    ok: boolean;
+    aiScore: number | null;
+    verdict: string | null;
+    detail: string;
+    error: string | null;
+  }[];
+  perplexity: {
+    available: boolean;
+    model: string;
+    perplexity: number | null;
+    band: string | null;
+    tokens: number | null;
+    note: string | null;
+    error: string | null;
+  } | null;
+};
+
+const mapPythonDetection = (report: any): DetectionReport => {
+  // The backend returns a three-way split (AI-generated / AI-assisted / human)
+  // plus an uncertainty band and a weak style-attribution block. Carry all of
+  // it through instead of collapsing to a single binary score.
+  const probs = report.probabilities || {};
+  const aiGenerated = Number(probs.ai_generated ?? report.score ?? 0) || 0;
+  const mixed = Number(probs.ai_assisted_or_paraphrased ?? 0) || 0;
+  const human = Number(probs.likely_human ?? 0) || 0;
+  const uncertainty = report.uncertainty || {};
+  const rawAttribution = report.attribution || null;
+  const calibration = report.calibration || {};
+  const signals: DetectionSignal[] = (report.signals || []).map((signal: any) => ({
+    key: String(signal.key || ''),
+    label: String(signal.label || signal.key || ''),
+    value: Number(signal.value ?? 0) || 0,
+    weight: Number(signal.weight ?? 0) || 0,
+    detail: String(signal.detail || ''),
+  }));
   return {
-    aiScore: Number(aiScore.toFixed(2)),
-    humanScore,
+    aiScore: Number((Number(report.score ?? 0) || 0).toFixed(2)),
+    humanScore: Number(human.toFixed(2)),
+    mixedScore: Number(mixed.toFixed(2)),
+    probabilities: {
+      ai_generated: Number(aiGenerated.toFixed(1)),
+      ai_assisted_or_paraphrased: Number(mixed.toFixed(1)),
+      likely_human: Number(human.toFixed(1)),
+    },
     verdict: report.category || 'Uncertain',
-    triggers: (report.analysis || []).map((item: any) =>
-      typeof item === 'string' ? item : item.detail || item.label || item.title || ''
-    ).filter(Boolean),
-    flaggedPhrases: (report.signals || []).map((signal: any) => signal.label).filter(Boolean),
+    confidence: String(uncertainty.confidence || 'low'),
+    margin: Number(uncertainty.margin ?? 0) || 0,
+    lowerBound: Number(uncertainty.lower_bound ?? 0) || 0,
+    upperBound: Number(uncertainty.upper_bound ?? 100) || 0,
+    modelVersion: String(report.model?.version || 'HAI-DX'),
+    wordCount: Number(report.metadata?.word_count ?? 0) || 0,
+    triggers: (report.analysis || [])
+      .map((item: any) =>
+        typeof item === 'string' ? item : item.text || item.detail || item.label || ''
+      )
+      .filter(Boolean),
+    signals,
+    flaggedPhrases: signals.filter((signal) => signal.value >= 0.55).map((signal) => signal.label),
     sentences: (report.sentences || []).map((sentence: any) => ({
       text: sentence.text,
-      aiProbability: Number(sentence.score || 0),
+      aiProbability: Number((Number(sentence.score ?? 0) || 0).toFixed(1)),
       reason: sentence.label || 'Linguistic signal',
     })),
+    attribution: rawAttribution
+      ? {
+          confidence: String(rawAttribution.confidence || 'none'),
+          family: String(rawAttribution.family || 'indeterminate'),
+          cueCount: Number(rawAttribution.cue_count ?? 0) || 0,
+          cues: Array.isArray(rawAttribution.cues)
+            ? rawAttribution.cues.map((cue: any) => String(cue))
+            : [],
+          summary: String(rawAttribution.summary || ''),
+          note: String(rawAttribution.note || ''),
+          source: String(rawAttribution.source || 'heuristic_cues'),
+        }
+      : null,
+    calibration: {
+      active: Boolean(calibration.active),
+      metrics: (calibration.metrics as Record<string, any> | undefined) || null,
+    },
+    externalChecks: (report.external_checks || []).map((item: any) => ({
+      id: String(item.id || ''),
+      label: String(item.label || item.id || ''),
+      kind: String(item.kind || ''),
+      ok: Boolean(item.ok),
+      aiScore:
+        item.ai_score === null || item.ai_score === undefined ? null : Number(item.ai_score),
+      verdict: item.verdict ? String(item.verdict) : null,
+      detail: String(item.detail || ''),
+      error: item.error ? String(item.error) : null,
+    })),
+    perplexity: report.perplexity
+      ? {
+          available: Boolean(report.perplexity.available),
+          model: String(report.perplexity.model || 'gpt2'),
+          perplexity:
+            report.perplexity.perplexity === null || report.perplexity.perplexity === undefined
+              ? null
+              : Number(report.perplexity.perplexity),
+          band: report.perplexity.band ? String(report.perplexity.band) : null,
+          tokens:
+            report.perplexity.tokens === null || report.perplexity.tokens === undefined
+              ? null
+              : Number(report.perplexity.tokens),
+          note: report.perplexity.note ? String(report.perplexity.note) : null,
+          error: report.perplexity.error ? String(report.perplexity.error) : null,
+        }
+      : null,
+  };
+};
+
+const SemiGauge = ({ value, label }: { value: number; label: string }) => {
+  const radius = 80;
+  const centre = 100;
+  const semicircle = Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, value));
+  const filled = (clamped / 100) * semicircle;
+  const arc = `M ${centre - radius} ${centre} A ${radius} ${radius} 0 0 1 ${centre + radius} ${centre}`;
+  return (
+    <div className="relative mx-auto w-full max-w-[240px]">
+      <svg
+        viewBox="0 0 200 116"
+        className="w-full"
+        role="img"
+        aria-label={`AI GPT score ${clamped.toFixed(0)} percent`}
+      >
+        <defs>
+          <linearGradient id="haiGaugeGradient" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#22C55E" />
+            <stop offset="45%" stopColor="#EAB308" />
+            <stop offset="72%" stopColor="#F59E0B" />
+            <stop offset="100%" stopColor="#EF4444" />
+          </linearGradient>
+        </defs>
+        <path d={arc} fill="none" stroke="#E5E7EB" strokeWidth="15" strokeLinecap="round" />
+        <path
+          d={arc}
+          fill="none"
+          stroke="url(#haiGaugeGradient)"
+          strokeWidth="15"
+          strokeLinecap="round"
+          strokeDasharray={`${filled} ${semicircle}`}
+        />
+      </svg>
+      <div className="absolute inset-x-0 bottom-[6%] flex flex-col items-center">
+        <span className="text-3xl font-bold leading-none text-[#111827]">
+          {clamped.toFixed(0)}%
+        </span>
+        <span className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+const ProbabilityRow = ({
+  dotClass,
+  label,
+  value,
+}: {
+  dotClass: string;
+  label: string;
+  value: number;
+}) => (
+  <div className="flex items-center justify-between text-xs">
+    <span className="flex items-center gap-2 text-[#374151]">
+      <span className={`h-2.5 w-2.5 rounded-full ${dotClass}`} />
+      {label}
+    </span>
+    <span className="font-semibold text-[#111827]">{value.toFixed(0)}%</span>
+  </div>
+);
+
+type WriterSelection =
+  | { kind: 'engine' }
+  | { kind: 'local'; model: string }
+  | { kind: 'crew'; model: string }
+  | { kind: 'cloud'; provider: string; model: string };
+
+type CloudProviderStatus = {
+  id: string;
+  label: string;
+  configured: boolean;
+  api_key_env: string;
+  default_model: string;
+  models: string[];
+  note?: string;
+};
+
+type ModelsStatus = {
+  local_llm: {
+    name: string;
+    available: boolean;
+    default_model: string;
+    models: string[];
+  };
+  crew_llm?: {
+    name: string;
+    installed: boolean;
+    available: boolean;
+    host?: string;
+    default_model?: string;
+    install?: string;
+  };
+  cloud_llm: {
+    default_provider: string;
+    providers: CloudProviderStatus[];
   };
 };
 
 export default function App() {
   const [activeTool, setActiveTool] = useState<SidebarTool>('Paraphraser');
-  const [language, setLanguage] = useState('English (US)');
+  const [language, setLanguage] = useState('English (UK)');
   const [mode, setMode] = useState<ParaphraseMode>('Standard');
   const [synonymLevel, setSynonymLevel] = useState<number>(2);
   const [inputText, setInputText] = useState('');
@@ -153,18 +389,32 @@ export default function App() {
   const [citationTitle, setCitationTitle] = useState('');
   const [citationPublication, setCitationPublication] = useState('');
   const [citationDoi, setCitationDoi] = useState('');
+  const [citationStyle, setCitationStyle] = useState<string>('Harvard');
+  const [citationType, setCitationType] = useState<string>('Journal article');
   const [citationResult, setCitationResult] = useState('');
   const toolInputRef = useRef(toolInput);
   useEffect(() => { toolInputRef.current = toolInput; }, [toolInput]);
   const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
   const [uiNotice, setUiNotice] = useState('');
-  const [aiResult, setAiResult] = useState<{
-    aiScore: number;
-    humanScore: number;
-    verdict: string;
-    triggers?: string[];
-    flaggedPhrases?: string[];
-    sentences: { text: string; aiProbability: number; reason: string }[];
+  const [aiResult, setAiResult] = useState<DetectionReport | null>(null);
+  const [detectorTab, setDetectorTab] = useState<'overview' | 'details' | 'evidence'>('overview');
+  const [lastRewriteDelta, setLastRewriteDelta] = useState<{
+    before: number;
+    after: number;
+    beforeHuman: number;
+    afterHuman: number;
+    engine: string | null;
+    model: string | null;
+    usedCloud: boolean;
+    semantic: { available: boolean; score: number | null; verdict: string | null } | null;
+    grammar: { available: boolean; issueCount: number } | null;
+    perplexity: { before: number | null; after: number | null } | null;
+  } | null>(null);
+  const [feedbackState, setFeedbackState] = useState<{ busy: boolean; message?: string }>({ busy: false });
+  const [feedbackStats, setFeedbackStats] = useState<{
+    counts: { ai: number; human: number; mixed: number };
+    total: number;
+    trainable: boolean;
   } | null>(null);
   const [assistantResult, setAssistantResult] = useState<{
     wordCount: number;
@@ -190,6 +440,14 @@ export default function App() {
     connected: false,
     activeModel: 'local-engine',
   });
+  const [modelsStatus, setModelsStatus] = useState<ModelsStatus | null>(null);
+  const [writerSelection, setWriterSelection] = useState<WriterSelection>({ kind: 'engine' });
+  const [cloudModelOverride, setCloudModelOverride] = useState('');
+  // True when the user chose "Custom model id…" instead of a listed model.
+  const [cloudCustom, setCloudCustom] = useState(false);
+  const [providerTest, setProviderTest] = useState<Record<string, { loading: boolean; ok?: boolean; message?: string }>>({});
+  const modelsLoadedRef = useRef(false);
+  const writerChosenRef = useRef(false);
 
   useEffect(() => {
     fetch('/api/ollama/status')
@@ -197,6 +455,108 @@ export default function App() {
       .then((data) => setOllamaStatus({ connected: !!data.connected, activeModel: data.activeModel || 'local-engine' }))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    // Load once on mount, then refresh each time the model dialog is opened.
+    if (modelsLoadedRef.current && !showModelModal) return;
+    let cancelled = false;
+    fetch('/api/v1/models/status')
+      .then((r) => r.json())
+      .then((data: ModelsStatus) => {
+        if (cancelled) return;
+        modelsLoadedRef.current = true;
+        setModelsStatus(data);
+        // Preserve the existing behaviour: use the local Ollama model when one is
+        // available, unless the user has already picked a writer explicitly.
+        if (!writerChosenRef.current && data.local_llm.available && data.local_llm.models.length > 0) {
+          const preferred = data.local_llm.models.includes(data.local_llm.default_model)
+            ? data.local_llm.default_model
+            : data.local_llm.models[0];
+          setWriterSelection({ kind: 'local', model: preferred });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showModelModal]);
+
+  // Derive the writer fields for every /api/v1 writing request from the
+  // current selection so the UI and the request body can never disagree.
+  const writerRequestFields = (() => {
+    if (writerSelection.kind === 'local') {
+      return { use_local_llm: true, use_cloud_llm: false, use_crew: false, llm_provider: undefined, llm_model: writerSelection.model };
+    }
+    if (writerSelection.kind === 'crew') {
+      return { use_local_llm: false, use_cloud_llm: false, use_crew: true, llm_provider: undefined, llm_model: writerSelection.model };
+    }
+    if (writerSelection.kind === 'cloud') {
+      const provider = modelsStatus?.cloud_llm.providers.find((item) => item.id === writerSelection.provider);
+      const model = cloudModelOverride.trim() || writerSelection.model || provider?.default_model || '';
+      return { use_local_llm: false, use_cloud_llm: true, use_crew: false, llm_provider: writerSelection.provider, llm_model: model };
+    }
+    return { use_local_llm: false, use_cloud_llm: false, use_crew: false, llm_provider: undefined, llm_model: undefined };
+  })();
+
+  const activeCloudProvider = writerSelection.kind === 'cloud'
+    ? modelsStatus?.cloud_llm.providers.find((item) => item.id === writerSelection.provider)
+    : undefined;
+  const activeWriterLabel =
+    writerSelection.kind === 'local'
+      ? `Local Ollama (${writerSelection.model})`
+      : writerSelection.kind === 'crew'
+        ? `CrewAI Multi-Agent (${writerSelection.model})`
+        : writerSelection.kind === 'cloud'
+          ? `Cloud - ${activeCloudProvider ? activeCloudProvider.label.split('(')[0].trim() : writerSelection.provider} (third-party)`
+          : 'Local Humanizer Engine';
+
+  // Compact label + status dot for the header pill, so the header always
+  // reflects the writer that will actually be used (not just Ollama).
+  const writerModelLabel =
+    writerSelection.kind === 'cloud'
+      ? cloudModelOverride.trim() || writerSelection.model || activeCloudProvider?.default_model || ''
+      : writerSelection.kind === 'local'
+        ? writerSelection.model
+        : writerSelection.kind === 'crew'
+          ? writerSelection.model
+          : '';
+  const writerPillLabel =
+    writerSelection.kind === 'local'
+      ? `Ollama: ${writerSelection.model}`
+      : writerSelection.kind === 'crew'
+        ? `CrewAI: ${writerSelection.model}`
+        : writerSelection.kind === 'cloud'
+          ? `${activeCloudProvider ? activeCloudProvider.label.replace(/\s*\(.*\)\s*$/, '').trim() : writerSelection.provider}${writerModelLabel ? ` · ${writerModelLabel}` : ''}`
+          : 'Local Humanizer Engine';
+  const writerPillDot =
+    writerSelection.kind === 'cloud' ? 'bg-emerald-600' : writerSelection.kind === 'local' || writerSelection.kind === 'crew' ? 'bg-amber-500' : 'bg-[#0F3C65]';
+
+  // Human-readable name of the engine that produced a rewrite, for the
+  // post-humanise result card.
+  const describeWriterUsed = (engine: string | null, model: string | null, usedCloud: boolean): string => {
+    if (usedCloud) {
+      const provider = engine ? engine.replace(/^Cloud LLM\s*/i, '').trim() : 'cloud provider';
+      return `Cloud · ${provider}${model ? ` · ${model}` : ''}`;
+    }
+    if (engine && /ollama/i.test(engine)) return `Local Ollama${model ? ` · ${model}` : ''}`;
+    return engine || 'Local Humanizer Engine';
+  };
+
+  const testProviderConnection = async (providerId: string, model?: string) => {
+    setProviderTest((old) => ({ ...old, [providerId]: { loading: true } }));
+    try {
+      const response = await fetch('/api/v1/models/test-provider', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: providerId, model: model || undefined }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Connection test failed.');
+      setProviderTest((old) => ({ ...old, [providerId]: { loading: false, ok: Boolean(data.ok), message: String(data.message || '') } }));
+    } catch (error) {
+      setProviderTest((old) => ({ ...old, [providerId]: { loading: false, ok: false, message: error instanceof Error ? error.message : 'Connection test failed.' } }));
+    }
+  };
 
   const loadDataset = async () => {
     try {
@@ -258,7 +618,7 @@ export default function App() {
         const apiMode = modeToUse === 'Humanize' ? 'human_written' : modeToUse === 'Journal' ? 'journal' : 'literature_review';
         const response = await fetch('/api/v1/write', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: textToUse, mode: apiMode, rewrite_level: levelToUse >= 4 ? 'max' : levelToUse <= 1 ? 'quality' : 'balanced', language: language === 'English (UK)' ? 'british_english' : 'american_english', preserve_meaning: true, preserve_citations: true, preserve_structure: true, preserve_technical_terms: true, use_local_llm: ollamaStatus.connected, llm_model: ollamaStatus.connected ? ollamaStatus.activeModel : undefined }),
+          body: JSON.stringify({ text: textToUse, mode: apiMode, rewrite_level: levelToUse >= 4 ? 'max' : levelToUse <= 1 ? 'quality' : 'balanced', language: language === 'English (UK)' ? 'british_english' : 'american_english', preserve_meaning: true, preserve_citations: true, preserve_structure: true, preserve_technical_terms: true, ...writerRequestFields }),
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.detail || 'The selected writing mode failed.');
@@ -427,16 +787,82 @@ export default function App() {
     const response = await fetch('/api/v1/detect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, include_sentences: true, include_paragraphs: true }),
+      // include_external attaches independent cross-checks (local HF model and
+      // any configured detector APIs). Unconfigured sources cost nothing.
+      body: JSON.stringify({
+        text,
+        include_sentences: true,
+        include_paragraphs: true,
+        include_external: true,
+      }),
     });
     const report = await response.json();
     if (!response.ok) throw new Error(report.detail || 'The updated text could not be rechecked.');
-    setAiResult(mapPythonDetection(report));
+    const mapped = mapPythonDetection(report);
+    setAiResult(mapped);
+    return mapped;
+  };
+
+  const loadFeedbackStats = async () => {
+    try {
+      const response = await fetch('/api/v1/models/status');
+      const data = await response.json();
+      const feedback = data?.detection_engine?.feedback;
+      if (feedback) setFeedbackStats(feedback);
+    } catch {
+      /* stats are optional; ignore failures */
+    }
+  };
+
+  useEffect(() => {
+    void loadFeedbackStats();
+  }, []);
+
+  const submitFeedback = async (label: 'ai' | 'human' | 'mixed') => {
+    if (!toolInput.trim()) return;
+    setFeedbackState({ busy: true });
+    try {
+      const response = await fetch('/api/v1/models/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: toolInput, label }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not record feedback.');
+      setFeedbackStats(data);
+      setFeedbackState({ busy: false, message: 'Thanks - your label was recorded for retraining.' });
+    } catch (error) {
+      setFeedbackState({
+        busy: false,
+        message: error instanceof Error ? error.message : 'Could not record feedback.',
+      });
+    }
+  };
+
+  const retrainFromFeedback = async () => {
+    setFeedbackState({ busy: true });
+    try {
+      const response = await fetch('/api/v1/models/train-from-feedback', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Training failed.');
+      const accuracy = data.metadata?.metrics?.accuracy;
+      setFeedbackState({
+        busy: false,
+        message: `Detector retrained on ${data.examples} examples (holdout accuracy ${accuracy ?? 'n/a'}).`,
+      });
+      await loadFeedbackStats();
+    } catch (error) {
+      setFeedbackState({
+        busy: false,
+        message: error instanceof Error ? error.message : 'Training failed.',
+      });
+    }
   };
 
   const runAiDetector = async () => {
     if (!toolInput.trim()) return;
     setSentenceRewrites({});
+    setLastRewriteDelta(null);
     setToolLoading(true);
     setUiNotice('');
     try {
@@ -467,8 +893,7 @@ export default function App() {
           preserve_citations: true,
           preserve_structure: true,
           preserve_technical_terms: true,
-          use_local_llm: ollamaStatus.connected,
-          llm_model: ollamaStatus.connected ? ollamaStatus.activeModel : undefined,
+          ...writerRequestFields,
         }),
       });
       const data = await response.json();
@@ -524,7 +949,14 @@ export default function App() {
   const runHumanizeLoop = async () => {
     if (!toolInput.trim()) return;
     setToolLoading(true);
+    setLastRewriteDelta(null);
+    setUiNotice('');
     try {
+      // Always measure the current text freshly so the "before" number is
+      // accurate even if the user has not pressed Detect AI first.
+      const beforeReport = await verifyEditedText(toolInput);
+      const beforeAi = beforeReport.probabilities.ai_generated;
+
       const r = await fetch('/api/v1/coach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -532,24 +964,53 @@ export default function App() {
           text: toolInput,
           max_attempts: 3,
           min_severity: 'medium',
-          use_local_llm: ollamaStatus.connected,
-          llm_model: ollamaStatus.connected ? ollamaStatus.activeModel : undefined,
+          ...writerRequestFields,
         }),
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.detail || 'Python writing service failed.');
       const improvedText = data.final?.text;
       if (!improvedText) throw new Error('The humanizer did not return revised text.');
-      if (improvedText) {
-        setToolInput(improvedText);
-        const detectorResponse = await fetch('/api/v1/detect', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: improvedText, include_sentences: true, include_paragraphs: true }),
-        });
-        const report = await detectorResponse.json();
-        if (detectorResponse.ok) setAiResult(mapPythonDetection(report));
-      }
+      const writer = data.writer || {};
+      setToolInput(improvedText);
+
+      // Re-detect the rewritten text and report how much AI remains.
+      const report = await verifyEditedText(improvedText);
+      const finalBlock = data.final || {};
+      const semantic = finalBlock.semantic || null;
+      const grammarBlock = finalBlock.grammar || null;
+      setLastRewriteDelta({
+        before: beforeAi,
+        after: report.probabilities.ai_generated,
+        beforeHuman: beforeReport.probabilities.likely_human,
+        afterHuman: report.probabilities.likely_human,
+        engine: (writer.engine as string) ?? null,
+        model: (writer.model as string) ?? null,
+        usedCloud: Boolean(writer.used_cloud_llm),
+        semantic: semantic
+          ? {
+              available: Boolean(semantic.available),
+              score: semantic.score == null ? null : Number(semantic.score),
+              verdict: semantic.verdict ? String(semantic.verdict) : null,
+            }
+          : null,
+        grammar: grammarBlock
+          ? {
+              available: Boolean(grammarBlock.available),
+              issueCount: Number(grammarBlock.issue_count ?? 0) || 0,
+            }
+          : null,
+        perplexity: {
+          before:
+            data.source?.perplexity?.perplexity == null
+              ? null
+              : Number(data.source.perplexity.perplexity),
+          after:
+            finalBlock.perplexity?.perplexity == null
+              ? null
+              : Number(finalBlock.perplexity.perplexity),
+        },
+      });
     } catch (error) {
       setUiNotice(error instanceof Error ? error.message : 'Humanize and review failed. Check that the Python API is running.');
     } finally {
@@ -605,12 +1066,11 @@ export default function App() {
     finally { setToolLoading(false); }
   };
 
-  const generateHarvardCitation = () => {
+  const generateCitation = () => {
     const author = citationAuthor.trim(); const year = citationYear.trim(); const title = citationTitle.trim(); const publication = citationPublication.trim();
-    if (!author || !year || !title || !publication) { setUiNotice('Enter author, year, title and publication details to generate a Harvard reference.'); return; }
-    const doi = citationDoi.trim().replace('https://doi.org/', '').replace('http://doi.org/', '');
-    const citation = author + ' (' + year + ') ' + title + '. ' + publication + (doi ? '. https://doi.org/' + doi : '.');
-    setCitationResult(citation); setUiNotice('Harvard-style reference generated. Check the source details against your institution’s guide.');
+    if (!author || !year || !title || !publication) { setUiNotice(`Enter author, year, title and publication details to generate a ${citationStyle} reference.`); return; }
+    const citation = makeReference(citationStyle, citationType, { author, year, title, publication, doi: citationDoi.trim() });
+    setCitationResult(citation); setUiNotice(`${citationStyle}-style reference generated. Check the source details against your institution's guide.`);
   };
 
   const runTranslation = async () => {
@@ -668,11 +1128,11 @@ export default function App() {
               loadDataset();
               setShowModelModal(true);
             }}
-            title="Click to view Ollama & Local Dataset Training"
-            className="flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full border border-[#FFF2BA]/40 bg-[#FFF2BA] text-[#0F3C65] hover:bg-[#F3E299] transition cursor-pointer"
+            title={`Writing model: ${activeWriterLabel}. Click to change.`}
+            className="flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full border border-[#FFF2BA]/40 bg-[#FFF2BA] text-[#0F3C65] hover:bg-[#F3E299] transition cursor-pointer max-w-[260px]"
           >
-            <span className={`w-2 h-2 rounded-full ${ollamaStatus.connected ? 'bg-emerald-600' : 'bg-[#0F3C65]'}`} />
-            {ollamaStatus.connected ? `Ollama: ${ollamaStatus.activeModel}` : 'Local ML & Dataset'}
+            <span className={`w-2 h-2 rounded-full ${writerPillDot}`} />
+            <span className="truncate">{writerPillLabel}</span>
           </button>
           <button
             onClick={() => setShowCompareModal(true)}
@@ -755,6 +1215,7 @@ export default function App() {
                             if (t) {
                               setToolInput(t);
                               setAiResult(null);
+                              setLastRewriteDelta(null);
                               setSentenceRewrites({});
                             }
                           } catch {}
@@ -782,6 +1243,7 @@ export default function App() {
                     onChange={(e) => {
                       setToolInput(e.target.value);
                       setAiResult(null);
+                      setLastRewriteDelta(null);
                       setSentenceRewrites({});
                     }}
                     placeholder="Add at least 40 words to detect AI content..."
@@ -936,70 +1398,255 @@ export default function App() {
                         <span className="text-sm font-bold text-[#111827]">Detect AI</span>
                       </div>
 
-                      <div className="border border-[#E5E7EB] rounded-xl p-4 bg-[#FCFCFD] flex items-center justify-between gap-4">
-                        <div>
-                          <div className="text-3xl font-bold text-[#111827]">
-                            {aiResult ? `${aiResult.aiScore.toFixed(1)}%` : '--%'}
-                          </div>
-                          <div className="text-xs text-[#6B7280] mt-0.5">AI-pattern score</div>
-                        </div>
-
-                        <div className="space-y-2 text-xs flex-1 max-w-[180px]">
-                          <div className="flex items-center justify-between">
-                            <span className="flex items-center gap-1.5 text-[#374151]">
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
-                              AI-like patterns
-                            </span>
-                            <span className="font-semibold text-[#111827]">
-                              {aiResult ? `${aiResult.aiScore.toFixed(2)}%` : '--%'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="flex items-center gap-1.5 text-[#374151]">
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#0F3C65]" />
-                              Human-like patterns
-                            </span>
-                            <span className="font-semibold text-[#111827]">
-                              {aiResult ? `${aiResult.humanScore.toFixed(2)}%` : '--%'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
                       {aiResult && (
-                        <div className="space-y-1.5">
-                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E5E7EB] flex" role="img" aria-label={`AI-like text-pattern score ${aiResult.aiScore.toFixed(2)} percent; complementary human-like pattern score ${aiResult.humanScore.toFixed(2)} percent`}>
-                            <div className="h-full bg-[#F59E0B]" style={{ width: `${aiResult.aiScore}%` }} />
-                            <div className="h-full bg-[#0F3C65]" style={{ width: `${aiResult.humanScore}%` }} />
-                          </div>
-                          <div className="flex items-center justify-between text-[10px] text-[#6B7280]">
-                            <span>Combined score: 100.00%</span>
-                            <span>Complementary indicators</span>
-                          </div>
+                        <div className="mb-3 flex items-center gap-4 border-b border-[#E5E7EB]">
+                          {([
+                            ['overview', 'Overview'],
+                            ['details', 'Details'],
+                            ['evidence', 'Evidence'],
+                          ] as const).map(([id, tabLabel]) => (
+                            <button
+                              key={id}
+                              onClick={() => setDetectorTab(id)}
+                              className={`-mb-px cursor-pointer border-b-2 px-1 pb-2 text-xs font-semibold transition ${
+                                detectorTab === id
+                                  ? 'border-[#0F3C65] text-[#0F3C65]'
+                                  : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                              }`}
+                            >
+                              {tabLabel}
+                            </button>
+                          ))}
                         </div>
                       )}
 
-                      {aiResult && (
-                        <p className="mt-2 text-[10px] leading-relaxed text-[#6B7280]">These are heuristic text-pattern indicators, not calibrated probabilities or proof of authorship. The human-like value is the arithmetic complement of the AI-like score; the detector cannot reliably distinguish AI-generated from AI-edited writing.</p>
-                      )}
-                      {aiResult && (
-                        <div className="mt-4 space-y-3 max-h-60 overflow-y-auto pr-1">
-                          {aiResult.triggers && aiResult.triggers.length > 0 && (
-                            <div className="p-2.5 rounded-lg bg-[#FFF2BA]/60 border border-[#F3E299]">
-                              <div className="text-[11px] font-bold text-[#0F3C65] mb-1">
-                                AI Detector Trigger Analysis
+                      {aiResult && detectorTab === 'overview' && (
+                        <div className="space-y-4">
+                          <SemiGauge value={aiResult.aiScore} label="AI GPT" />
+                          <div className="space-y-2">
+                            <ProbabilityRow dotClass="bg-[#EF4444]" label="AI-generated" value={aiResult.probabilities.ai_generated} />
+                            <ProbabilityRow dotClass="bg-[#F59E0B]" label="Mixed" value={aiResult.probabilities.ai_assisted_or_paraphrased} />
+                            <ProbabilityRow dotClass="bg-[#22C55E]" label="Human-written" value={aiResult.probabilities.likely_human} />
+                          </div>
+
+                          <div className="rounded-xl border border-[#E5E7EB] p-3">
+                            <div className="flex items-start gap-2">
+                              <AlertTriangle
+                                className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                  aiResult.aiScore >= 70 ? 'text-[#D9534F]' : aiResult.aiScore >= 45 ? 'text-[#F59E0B]' : 'text-[#22C55E]'
+                                }`}
+                              />
+                              <div>
+                                <div
+                                  className={`text-sm font-bold ${
+                                    aiResult.aiScore >= 70 ? 'text-[#B91C1C]' : aiResult.aiScore >= 45 ? 'text-[#B45309]' : 'text-[#15803D]'
+                                  }`}
+                                >
+                                  {aiResult.verdict}
+                                </div>
+                                <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                                  {aiResult.triggers[0] || 'No notable signals detected.'}
+                                </p>
                               </div>
+                            </div>
+                            <div className="mt-3 flex items-center justify-between rounded-lg bg-[#F8F9FA] px-3 py-2">
+                              <div>
+                                <div className="text-[11px] font-semibold text-[#111827]">Confidence: {aiResult.confidence}</div>
+                                <div className="text-[10px] text-[#6B7280]">
+                                  Score band {aiResult.lowerBound}–{aiResult.upperBound}% · {aiResult.wordCount} words
+                                </div>
+                              </div>
+                              <button onClick={() => setDetectorTab('details')} className="cursor-pointer text-[11px] font-semibold text-[#0F3C65]">
+                                Why this score →
+                              </button>
+                            </div>
+                            <div className="mt-2 space-y-1.5">
+                              {aiResult.calibration.active && aiResult.calibration.metrics ? (
+                                <p className="text-[10px] leading-relaxed text-[#6B7280]">
+                                  Calibrated on {Number(aiResult.calibration.metrics.examples ?? 0)} labelled
+                                  examples
+                                  {aiResult.calibration.metrics.roc_auc != null
+                                    ? ` · ROC-AUC ${aiResult.calibration.metrics.roc_auc}`
+                                    : ''}
+                                  {aiResult.calibration.metrics.brier_calibrated != null
+                                    ? ` · Brier ${aiResult.calibration.metrics.brier_calibrated}`
+                                    : ''}
+                                  . Percentages are fitted to measured labels, not asserted constants.
+                                </p>
+                              ) : (
+                                <p className="text-[10px] leading-relaxed text-[#9CA3AF]">
+                                  Uncalibrated heuristic estimate from the HAI-DX engine ({aiResult.modelVersion}).
+                                  The percentages are not yet measured against labelled data - calibrate the
+                                  detector to replace this with measured accuracy.
+                                </p>
+                              )}
+                              {aiResult.externalChecks.length > 0 ? (
+                                <div className="rounded-lg border border-[#E5E7EB] bg-white p-2">
+                                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                                    Independent detectors
+                                  </div>
+                                  <div className="space-y-1">
+                                    {aiResult.externalChecks.map((check) => {
+                                      const score = check.aiScore;
+                                      const tone = !check.ok
+                                        ? 'text-[#9CA3AF]'
+                                        : score == null
+                                          ? 'text-[#6B7280]'
+                                          : score >= 70
+                                            ? 'text-[#B91C1C]'
+                                            : score >= 45
+                                              ? 'text-[#B45309]'
+                                              : 'text-[#15803D]';
+                                      return (
+                                        <div key={check.id} className="flex items-center justify-between gap-2 text-[10px]">
+                                          <span className="truncate text-[#374151]">{check.label}</span>
+                                          <span className={`shrink-0 font-semibold ${tone}`}>
+                                            {check.ok && score != null
+                                              ? `${score.toFixed(0)}% AI`
+                                              : check.ok
+                                                ? check.verdict || 'no score'
+                                                : 'unavailable'}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ) : (
+                                <p className="text-[10px] leading-relaxed text-[#9CA3AF]">
+                                  No independent detectors configured. Install the local open-source model with
+                                  {' '}
+                                  <span className="font-mono">pip install 'humaniseai[hf]'</span> or add a detector
+                                  API key to cross-check this score.
+                                </p>
+                              )}
+                              {aiResult.perplexity && (
+                                <div className="rounded-lg border border-[#E5E7EB] bg-white p-2">
+                                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                                    Perplexity (measured)
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                                    <span className="truncate text-[#374151]">
+                                      {aiResult.perplexity.model}
+                                    </span>
+                                    <span className="shrink-0 font-semibold text-[#111827]">
+                                      {aiResult.perplexity.perplexity != null
+                                        ? aiResult.perplexity.perplexity.toFixed(1)
+                                        : aiResult.perplexity.available
+                                          ? 'n/a'
+                                          : 'unavailable'}
+                                      {aiResult.perplexity.band
+                                        ? ` · ${aiResult.perplexity.band}`
+                                        : ''}
+                                    </span>
+                                  </div>
+                                  {aiResult.perplexity.note && (
+                                    <p className="mt-1 text-[10px] text-[#9CA3AF]">
+                                      {aiResult.perplexity.note}
+                                    </p>
+                                  )}
+                                  {aiResult.perplexity.error && (
+                                    <p className="mt-1 text-[10px] text-[#B45309]">
+                                      {aiResult.perplexity.error}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      {aiResult && detectorTab === 'details' && (
+                        <div className="max-h-[430px] space-y-3 overflow-y-auto pr-1">
+                          {aiResult.attribution && (
+                            <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] p-2.5">
+                              <div className="mb-1 text-[11px] font-bold text-[#0F3C65]">
+                                {aiResult.attribution.source === 'trained_classifier'
+                                  ? 'Most likely generator (trained classifier)'
+                                  : 'Possible writing style (weak indicator)'}
+                              </div>
+                              <p className="text-[11px] text-[#374151]">{aiResult.attribution.family}</p>
+                              <p className="mt-1 text-[10px] text-[#6B7280]">Confidence: {aiResult.attribution.confidence}</p>
+                              {aiResult.attribution.summary && (
+                                <p className="mt-1 text-[10px] text-[#374151]">{aiResult.attribution.summary}</p>
+                              )}
+                              {aiResult.attribution.cues.length > 0 && (
+                                <ul className="mt-1.5 space-y-0.5 text-[10px] text-[#6B7280]">
+                                  {aiResult.attribution.cues.map((cue, i) => (
+                                    <li key={i}>• {cue}</li>
+                                  ))}
+                                </ul>
+                              )}
+                              <p className="mt-1.5 text-[10px] italic text-[#9CA3AF]">{aiResult.attribution.note}</p>
+                            </div>
+                          )}
+
+                          <div className="rounded-lg border border-[#E5E7EB] p-2.5">
+                            <div className="mb-1.5 text-[11px] font-bold text-[#0F3C65]">Signal breakdown</div>
+                            <div className="space-y-2">
+                              {aiResult.signals.map((signal) => (
+                                <div key={signal.key}>
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <span className="text-[#374151]">{signal.label}</span>
+                                    <span className="font-semibold text-[#111827]">{Math.round(signal.value * 100)}%</span>
+                                  </div>
+                                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
+                                    <div className="h-full bg-[#0F3C65]" style={{ width: `${Math.round(signal.value * 100)}%` }} />
+                                  </div>
+                                  <p className="mt-0.5 text-[10px] text-[#6B7280]">{signal.detail}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {aiResult.triggers.length > 0 && (
+                            <div className="rounded-lg border border-[#F3E299] bg-[#FFF2BA]/60 p-2.5">
+                              <div className="mb-1 text-[11px] font-bold text-[#0F3C65]">Trigger analysis</div>
                               <ul className="space-y-0.5 text-[11px] text-[#374151]">
-                                {aiResult.triggers.map((t, i) => (
-                                  <li key={i}>• {t}</li>
+                                {aiResult.triggers.map((trigger, i) => (
+                                  <li key={i}>• {trigger}</li>
                                 ))}
                               </ul>
                             </div>
                           )}
 
-                          {aiResult.flaggedPhrases && aiResult.flaggedPhrases.length > 0 && (
+                          <div className="rounded-lg border border-[#E5E7EB] p-2.5">
+                            <div className="mb-1 text-[11px] font-bold text-[#0F3C65]">Help improve the detector</div>
+                            <p className="mb-2 text-[10px] text-[#6B7280]">
+                              Save the correct label for this text. Verified examples can retrain the local classifier.
+                            </p>
+                            {feedbackState.message ? (
+                              <p role="status" className="text-[10px] text-[#374151]">{feedbackState.message}</p>
+                            ) : (
+                              <div className="flex flex-wrap gap-1.5">
+                                <button onClick={() => void submitFeedback('human')} disabled={feedbackState.busy} className="cursor-pointer rounded-full border border-[#22C55E] px-2.5 py-1 text-[10px] font-semibold text-[#15803D] disabled:opacity-50">A human wrote this</button>
+                                <button onClick={() => void submitFeedback('mixed')} disabled={feedbackState.busy} className="cursor-pointer rounded-full border border-[#F59E0B] px-2.5 py-1 text-[10px] font-semibold text-[#B45309] disabled:opacity-50">AI-edited</button>
+                                <button onClick={() => void submitFeedback('ai')} disabled={feedbackState.busy} className="cursor-pointer rounded-full border border-[#EF4444] px-2.5 py-1 text-[10px] font-semibold text-[#B91C1C] disabled:opacity-50">AI-generated</button>
+                              </div>
+                            )}
+                            <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2">
+                              <span className="text-[10px] text-[#6B7280]">
+                                {feedbackStats ? `${feedbackStats.counts.ai} AI · ${feedbackStats.counts.human} human saved` : 'No feedback saved yet'}
+                              </span>
+                              <button
+                                onClick={() => void retrainFromFeedback()}
+                                disabled={feedbackState.busy || !feedbackStats?.trainable}
+                                title={feedbackStats?.trainable ? 'Retrain the detector from saved feedback' : 'Need at least 10 AI and 10 human examples'}
+                                className="cursor-pointer rounded-full bg-[#0F3C65] px-3 py-1 text-[10px] font-semibold text-white disabled:opacity-40"
+                              >
+                                Retrain detector
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {aiResult && detectorTab === 'evidence' && (
+                        <div className="max-h-[430px] space-y-3 overflow-y-auto pr-1">
+                          {aiResult.flaggedPhrases.length > 0 && (
                             <div className="p-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA]">
                               <div className="text-[11px] font-bold text-[#991B1B] mb-1.5">
-                                AI-Like Phrases Flagged
+                                Top indicators driving the score
                               </div>
                               <div className="flex flex-wrap gap-1">
                                 {aiResult.flaggedPhrases.map((p, i) => (
@@ -1079,7 +1726,82 @@ export default function App() {
                     <div className="bg-[#F8F9FA] border border-[#E5E7EB] rounded-xl p-3 text-center space-y-2">
                       {aiResult ? (
                         <>
-                          <div className="text-xs font-semibold text-[#111827]">{aiResult.verdict}</div>
+                          {lastRewriteDelta && (
+                            <div className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-left">
+                              <div className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                                Humanise result (this detector)
+                              </div>
+                              <div className="mt-1 flex items-center gap-2 text-xs text-[#111827]">
+                                <span className="font-semibold">{lastRewriteDelta.before.toFixed(0)}% AI-generated</span>
+                                <ChevronRight className="h-3 w-3 text-[#6B7280]" />
+                                <span className="font-semibold text-[#0F3C65]">{lastRewriteDelta.after.toFixed(0)}% AI-generated</span>
+                                <span className={`ml-auto font-semibold ${lastRewriteDelta.after <= lastRewriteDelta.before ? 'text-emerald-600' : 'text-[#D9534F]'}`}>
+                                  {lastRewriteDelta.after <= lastRewriteDelta.before ? '▼' : '▲'} {Math.abs(lastRewriteDelta.after - lastRewriteDelta.before).toFixed(1)} pts
+                                </span>
+                              </div>
+                              <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-emerald-600">
+                                <CheckCircle2 className="h-4 w-4" />
+                                Now {(100 - lastRewriteDelta.after).toFixed(0)}% not flagged as AI-generated
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                {lastRewriteDelta.afterHuman.toFixed(0)}% reads as human-written
+                                {lastRewriteDelta.after <= 20 ? ' · no meaningful AI patterns remain' : ''}
+                              </div>
+                              {lastRewriteDelta.after <= 20 && (
+                                <div className="mt-0.5 text-[11px] text-emerald-700">
+                                  This detector sees essentially no AI-generated patterns in the rewrite.
+                                </div>
+                              )}
+                              <div className="mt-1 truncate text-[10px] text-[#6B7280]">
+                                Rewritten with {describeWriterUsed(lastRewriteDelta.engine, lastRewriteDelta.model, lastRewriteDelta.usedCloud)}
+                              </div>
+                              {(lastRewriteDelta.semantic?.available ||
+                                lastRewriteDelta.grammar?.available ||
+                                lastRewriteDelta.perplexity?.after != null) && (
+                                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-[#6B7280]">
+                                  {lastRewriteDelta.semantic?.available && lastRewriteDelta.semantic.score != null && (
+                                    <span>
+                                      Meaning: {lastRewriteDelta.semantic.score.toFixed(0)}%
+                                      {lastRewriteDelta.semantic.verdict ? ` (${lastRewriteDelta.semantic.verdict})` : ''}
+                                    </span>
+                                  )}
+                                  {lastRewriteDelta.grammar?.available && (
+                                    <span>
+                                      Grammar: {lastRewriteDelta.grammar.issueCount} issue
+                                      {lastRewriteDelta.grammar.issueCount === 1 ? '' : 's'}
+                                    </span>
+                                  )}
+                                  {lastRewriteDelta.perplexity?.after != null && (
+                                    <span>
+                                      Perplexity: {lastRewriteDelta.perplexity.after.toFixed(1)}
+                                      {lastRewriteDelta.perplexity.before != null
+                                        ? ` (from ${lastRewriteDelta.perplexity.before.toFixed(1)})`
+                                        : ''}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              <div className="mt-0.5 text-[10px] text-[#6B7280]">
+                                {(() => {
+                                  const cal = aiResult.calibration;
+                                  const calLabel = cal.active
+                                    ? `HAI-DX (calibrated${cal.metrics?.roc_auc != null ? `, ROC-AUC ${cal.metrics.roc_auc}` : ''})`
+                                    : 'HAI-DX (uncalibrated heuristic)';
+                                  const ok = aiResult.externalChecks.filter(
+                                    (check) => check.ok && check.aiScore != null
+                                  );
+                                  if (ok.length > 0) {
+                                    const scores = ok.map((check) => check.aiScore as number);
+                                    const lo = Math.min(...scores).toFixed(0);
+                                    const hi = Math.max(...scores).toFixed(0);
+                                    return `Measured by ${calLabel} plus ${ok.length} independent detector${ok.length > 1 ? 's' : ''} (${lo}-${hi}% AI).`;
+                                  }
+                                  return `Measured by ${calLabel}. No independent detectors configured to cross-check this number.`;
+                                })()}
+                              </div>
+                            </div>
+                          )}
                           <button
                             onClick={runHumanizeLoop}
                             disabled={toolLoading}
@@ -1108,7 +1830,7 @@ export default function App() {
           ) : activeTool === 'Plagiarism Checker' ? (
             <div className="max-w-5xl mx-auto space-y-4"><div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Plagiarism / source-overlap checker</h2><p className="text-xs text-slate-600">Compares your draft only with the reference text you provide. It does not search the internet or certify originality.</p><textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste your document..." className="w-full min-h-[150px] border rounded-xl p-3 text-sm" /><input value={plagiarismSourceName} onChange={(e) => setPlagiarismSourceName(e.target.value)} placeholder="Reference source name" className="w-full border rounded-lg p-2 text-sm" /><textarea value={plagiarismSourceText} onChange={(e) => setPlagiarismSourceText(e.target.value)} placeholder="Paste the comparison source..." className="w-full min-h-[130px] border rounded-xl p-3 text-sm" /><div className="flex justify-end"><button onClick={runPlagiarismCheck} disabled={!toolInput.trim() || !plagiarismSourceText.trim() || toolLoading} className="bg-[#0F3C65] text-white rounded-full px-6 py-2 text-sm disabled:opacity-50">{toolLoading ? 'Comparing…' : 'Compare sources'}</button></div></div>{plagiarismResult && <div className="bg-white border rounded-2xl p-5 space-y-2"><div className="font-semibold">Similarity: {plagiarismResult.overall_similarity}% ({plagiarismResult.level})</div><p className="text-xs text-slate-600">{plagiarismResult.scope}</p>{plagiarismResult.matches?.map((match: any, i: number) => <div key={i} className="border-t pt-2 text-sm"><b>{match.source}</b> · {match.similarity}% · {match.matched_words} matched words<p className="text-xs text-slate-600">{match.excerpt_text}</p></div>)}</div>}</div>
           ) : activeTool === 'Citation Generator' ? (
-            <div className="max-w-3xl mx-auto bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Harvard citation generator</h2><p className="text-xs text-slate-600">Creates a basic Harvard-style reference for a book, journal article or report. Verify punctuation and required fields against your university’s Harvard guide.</p><input value={citationAuthor} onChange={(e) => setCitationAuthor(e.target.value)} placeholder="Author / organisation (e.g. Smith, J.)" className="w-full border rounded-lg p-2 text-sm" /><input value={citationYear} onChange={(e) => setCitationYear(e.target.value)} placeholder="Year" className="w-full border rounded-lg p-2 text-sm" /><input value={citationTitle} onChange={(e) => setCitationTitle(e.target.value)} placeholder="Title of work" className="w-full border rounded-lg p-2 text-sm" /><input value={citationPublication} onChange={(e) => setCitationPublication(e.target.value)} placeholder="Journal, publisher or website details" className="w-full border rounded-lg p-2 text-sm" /><input value={citationDoi} onChange={(e) => setCitationDoi(e.target.value)} placeholder="DOI (optional)" className="w-full border rounded-lg p-2 text-sm" /><button onClick={generateHarvardCitation} className="bg-[#0F3C65] text-white rounded-full px-5 py-2 text-sm">Generate Harvard reference</button>{citationResult && <div className="border rounded-xl p-3 text-sm"><p>{citationResult}</p><button onClick={() => void copyText(citationResult)} className="mt-2 text-xs font-semibold text-[#0F3C65]">Copy reference</button></div>}</div>
+            <div className="max-w-3xl mx-auto bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Citation generator</h2><p className="text-xs text-slate-600">Creates a formatted draft reference (Harvard by default) from the details you supply. It does not discover or verify publication records.</p><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-xs font-semibold">Citation style<select value={citationStyle} onChange={(e) => setCitationStyle(e.target.value)} className="mt-1 w-full border rounded-lg p-2 text-sm bg-white">{REFERENCE_STYLES.map((x) => <option key={x} value={x}>{x}</option>)}</select></label><label className="text-xs font-semibold">Source type<select value={citationType} onChange={(e) => setCitationType(e.target.value)} className="mt-1 w-full border rounded-lg p-2 text-sm bg-white">{REFERENCE_TYPES.map((x) => <option key={x} value={x}>{x}</option>)}</select></label></div><input value={citationAuthor} onChange={(e) => setCitationAuthor(e.target.value)} placeholder="Author / organisation (e.g. Smith, J.)" className="w-full border rounded-lg p-2 text-sm" /><input value={citationYear} onChange={(e) => setCitationYear(e.target.value)} placeholder="Year" className="w-full border rounded-lg p-2 text-sm" /><input value={citationTitle} onChange={(e) => setCitationTitle(e.target.value)} placeholder="Title of work" className="w-full border rounded-lg p-2 text-sm" /><input value={citationPublication} onChange={(e) => setCitationPublication(e.target.value)} placeholder="Journal, publisher or website details" className="w-full border rounded-lg p-2 text-sm" /><input value={citationDoi} onChange={(e) => setCitationDoi(e.target.value)} placeholder="DOI (optional)" className="w-full border rounded-lg p-2 text-sm" /><button onClick={generateCitation} className="bg-[#0F3C65] text-white rounded-full px-5 py-2 text-sm">Generate {citationStyle} reference</button>{citationResult && <div className="border rounded-xl p-3 text-sm"><p>{citationResult}</p><button onClick={() => void copyText(citationResult)} className="mt-2 text-xs font-semibold text-[#0F3C65]">Copy reference</button></div>}</div>
           ) : activeTool === 'Translator' ? (
             <div className="max-w-5xl mx-auto space-y-4">
               <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
@@ -1746,7 +2468,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {showSettingsPanel && <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setShowSettingsPanel(false)}><div role="dialog" aria-modal="true" className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}><div className="flex justify-between items-center"><h3 className="font-bold">Writing settings</h3><button onClick={() => setShowSettingsPanel(false)} aria-label="Close settings"><X className="w-5 h-5" /></button></div><p className="text-sm text-slate-600">Language convention: {language}. Frozen terms: {frozenWords.length}.</p><label className="text-xs font-semibold">English convention</label><select value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full border rounded-lg p-2 text-sm">{LANGUAGES.filter((x) => x !== 'All').map((x) => <option key={x}>{x}</option>)}</select><label className="text-xs font-semibold">Rewrite intensity: {synonymLevel}/4</label><input type="range" min="1" max="4" value={synonymLevel} onChange={(e) => setSynonymLevel(Number(e.target.value))} className="w-full" /><button onClick={() => setShowSettingsPanel(false)} className="bg-[#0F3C65] text-white rounded-full px-4 py-2 text-sm">Save settings</button></div></div>}
+      {showSettingsPanel && <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setShowSettingsPanel(false)}><div role="dialog" aria-modal="true" className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}><div className="flex justify-between items-center"><h3 className="font-bold">Writing settings</h3><button onClick={() => setShowSettingsPanel(false)} aria-label="Close settings"><X className="w-5 h-5" /></button></div><p className="text-sm text-slate-600">Language convention: {language}. Frozen terms: {frozenWords.length}.</p><label className="text-xs font-semibold">English convention</label><select value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full border rounded-lg p-2 text-sm">{LANGUAGES.map((x) => <option key={x}>{x}</option>)}</select><label className="text-xs font-semibold">Rewrite intensity: {synonymLevel}/4</label><input type="range" min="1" max="4" value={synonymLevel} onChange={(e) => setSynonymLevel(Number(e.target.value))} className="w-full" /><button onClick={() => setShowSettingsPanel(false)} className="bg-[#0F3C65] text-white rounded-full px-4 py-2 text-sm">Save settings</button></div></div>}
       {showAccountPanel && <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setShowAccountPanel(false)}><div role="dialog" aria-modal="true" className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}><div className="flex justify-between items-center"><h3 className="font-bold">Workspace status</h3><button onClick={() => setShowAccountPanel(false)} aria-label="Close workspace status"><X className="w-5 h-5" /></button></div><p className="text-sm text-slate-600">Local workspace; account sign-in is not configured in this build.</p><p className="text-sm">Writing engine: {ollamaStatus.connected ? `Ollama (${ollamaStatus.activeModel})` : 'Deterministic local engine'}</p><p className="text-sm">Dataset entries: {datasetEntries.length}</p><button onClick={() => { setShowAccountPanel(false); loadDataset(); setShowModelModal(true); }} className="bg-[#0F3C65] text-white rounded-full px-4 py-2 text-sm">Open model and dataset tools</button></div></div>}
       {/* Ollama & Local Dataset Modal */}
       {showModelModal && (
@@ -1768,19 +2490,227 @@ export default function App() {
               <div className="p-3.5 rounded-xl bg-[#FFF2BA] border border-[#F3E299] flex items-center justify-between">
                 <div>
                   <div className="text-xs font-semibold text-[#0F3C65]">ML Backend Status</div>
-                  <div className="text-sm font-bold text-[#0F3C65]">
-                    {ollamaStatus.connected
-                      ? `Ollama Connected (${ollamaStatus.activeModel})`
-                      : 'Local Humanizer Engine Active (Ollama not detected on 127.0.0.1:11434)'}
-                  </div>
+                  <div className="text-sm font-bold text-[#0F3C65]">{activeWriterLabel}</div>
                 </div>
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                    ollamaStatus.connected ? 'bg-emerald-600 text-white' : 'bg-[#0F3C65] text-[#FFF2BA]'
+                    writerSelection.kind === 'engine' ? 'bg-[#0F3C65] text-[#FFF2BA]' : 'bg-emerald-600 text-white'
                   }`}
                 >
-                  {ollamaStatus.connected ? 'Online' : 'Local Mode'}
+                  {writerSelection.kind === 'engine' ? 'Local Mode' : writerSelection.kind === 'cloud' ? 'Cloud (third-party)' : writerSelection.kind === 'crew' ? 'CrewAI' : 'Local LLM'}
                 </span>
+              </div>
+
+              <div className="space-y-3">
+                <div className="text-sm font-bold text-[#0F3C65]">Model Selection</div>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      writerChosenRef.current = true;
+                      setCloudCustom(false);
+                      setCloudModelOverride('');
+                      setWriterSelection({ kind: 'engine' });
+                    }}
+                    className={`w-full text-left p-3 rounded-xl border flex items-center justify-between transition cursor-pointer ${
+                      writerSelection.kind === 'engine'
+                        ? 'border-[#0F3C65] bg-[#EFF6FF]'
+                        : 'border-[#E5E7EB] bg-white hover:bg-[#F8F9FA]'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-sm font-semibold text-[#0F3C65]">Local Humanizer Engine</div>
+                      <div className="text-xs text-[#6B7280]">
+                        Deterministic spelling and rewriting. Runs entirely on this machine.
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-600 text-white">Ready</span>
+                  </button>
+
+                  {(() => {
+                    const crew = modelsStatus?.crew_llm;
+                    const selected = writerSelection.kind === 'crew';
+                    const installed = Boolean(crew?.installed);
+                    const ready = Boolean(crew?.available);
+                    return (
+                      <button
+                        type="button"
+                        disabled={!ready}
+                        onClick={() => {
+                          writerChosenRef.current = true;
+                          setCloudCustom(false);
+                          setCloudModelOverride('');
+                          setWriterSelection({ kind: 'crew', model: crew?.default_model || '' });
+                        }}
+                        className={`w-full text-left p-3 rounded-xl border flex items-start justify-between transition ${
+                          !ready
+                            ? 'border-[#E5E7EB] bg-[#F8F9FA] opacity-70 cursor-not-allowed'
+                            : selected
+                              ? 'border-[#0F3C65] bg-[#EFF6FF] cursor-pointer'
+                              : 'border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] cursor-pointer'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-sm font-semibold text-[#0F3C65] flex items-center gap-2">
+                            CrewAI Multi-Agent
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]">
+                              Local · optional
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#6B7280]">
+                            Two agents (editor + reviewer) collaborate on the rewrite using your local model.
+                          </div>
+                          {!installed && (
+                            <div className="text-xs text-[#6B7280] mt-0.5">
+                              Install with pip install 'humaniseai[agents]'
+                            </div>
+                          )}
+                          {installed && !ready && (
+                            <div className="text-xs text-[#6B7280] mt-0.5">Ollama is not running.</div>
+                          )}
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                            ready ? 'bg-emerald-600 text-white' : 'bg-[#E5E7EB] text-[#6B7280]'
+                          }`}
+                        >
+                          {ready ? 'Ready' : installed ? 'Ollama offline' : 'Not installed'}
+                        </span>
+                      </button>
+                    );
+                  })()}
+
+                  {(modelsStatus?.local_llm.models ?? []).map((model) => (
+                    <button
+                      key={`local-${model}`}
+                      type="button"
+                      onClick={() => {
+                        writerChosenRef.current = true;
+                        setCloudCustom(false);
+                        setCloudModelOverride('');
+                        setWriterSelection({ kind: 'local', model });
+                      }}
+                      className={`w-full text-left p-3 rounded-xl border flex items-center justify-between transition cursor-pointer ${
+                        writerSelection.kind === 'local' && writerSelection.model === model
+                          ? 'border-[#0F3C65] bg-[#EFF6FF]'
+                          : 'border-[#E5E7EB] bg-white hover:bg-[#F8F9FA]'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-sm font-semibold text-[#0F3C65]">{model}</div>
+                        <div className="text-xs text-[#6B7280]">Local Ollama model. Text stays on this machine.</div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-600 text-white">Ready</span>
+                    </button>
+                  ))}
+
+                  {(modelsStatus?.cloud_llm.providers ?? []).map((provider) => {
+                    const disabled = !provider.configured;
+                    const selected = writerSelection.kind === 'cloud' && writerSelection.provider === provider.id;
+                    const chosenModel =
+                      (writerSelection.kind === 'cloud' ? writerSelection.model : '') || provider.default_model;
+                    return (
+                      <div key={`cloud-${provider.id}`} className="space-y-2">
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => {
+                            writerChosenRef.current = true;
+                            setCloudCustom(false);
+                            setCloudModelOverride('');
+                            setWriterSelection({ kind: 'cloud', provider: provider.id, model: provider.default_model });
+                          }}
+                          className={`w-full text-left p-3 rounded-xl border flex items-start justify-between transition ${
+                            disabled
+                              ? 'border-[#E5E7EB] bg-[#F8F9FA] opacity-70 cursor-not-allowed'
+                              : selected
+                                ? 'border-[#0F3C65] bg-[#EFF6FF] cursor-pointer'
+                                : 'border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] cursor-pointer'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-sm font-semibold text-[#0F3C65] flex items-center gap-2">
+                              {provider.label}
+                              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]">
+                                Third-party API
+                              </span>
+                            </div>
+                            <div className="text-xs text-[#6B7280]">{provider.default_model}</div>
+                            {provider.note && <div className="text-xs text-[#9CA3AF] mt-0.5">{provider.note}</div>}
+                            {disabled && (
+                              <div className="text-xs text-[#6B7280] mt-0.5">
+                                Set {provider.api_key_env} in .env to enable
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                              disabled ? 'bg-[#E5E7EB] text-[#6B7280]' : 'bg-emerald-600 text-white'
+                            }`}
+                          >
+                            {disabled ? 'Not configured' : 'Ready'}
+                          </span>
+                        </button>
+                        {!disabled && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void testProviderConnection(provider.id, cloudModelOverride.trim() || chosenModel)}
+                              disabled={providerTest[provider.id]?.loading}
+                              className="text-xs font-semibold text-[#0F3C65] underline disabled:opacity-50"
+                            >
+                              {providerTest[provider.id]?.loading ? 'Testing…' : 'Test connection'}
+                            </button>
+                            {providerTest[provider.id]?.message && (
+                              <span className={`text-xs ${providerTest[provider.id]?.ok ? 'text-emerald-700' : 'text-red-700'}`}>
+                                {providerTest[provider.id]?.message}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {selected && (
+                          <div className="space-y-2">
+                            <label className="block text-xs font-semibold text-[#6B7280]">
+                              Model
+                              <select
+                                value={cloudCustom ? '__custom__' : chosenModel}
+                                onChange={(e) => {
+                                  const value = e.target.value;
+                                  if (value === '__custom__') {
+                                    setCloudCustom(true);
+                                    setCloudModelOverride('');
+                                  } else {
+                                    setCloudCustom(false);
+                                    setCloudModelOverride('');
+                                    setWriterSelection({ kind: 'cloud', provider: provider.id, model: value });
+                                  }
+                                }}
+                                className="mt-1 w-full border border-[#D1D5DB] rounded-lg p-2.5 text-xs focus:outline-none focus:border-[#0F3C65]"
+                              >
+                                {provider.models.map((modelId) => (
+                                  <option key={modelId} value={modelId}>
+                                    {modelId}
+                                    {modelId === provider.default_model ? ' (default)' : ''}
+                                  </option>
+                                ))}
+                                <option value="__custom__">Custom model id…</option>
+                              </select>
+                            </label>
+                            {cloudCustom && (
+                              <input
+                                type="text"
+                                value={cloudModelOverride}
+                                onChange={(e) => setCloudModelOverride(e.target.value)}
+                                placeholder={`Enter any model id (e.g. ${provider.default_model})`}
+                                className="w-full border border-[#D1D5DB] rounded-lg p-2.5 text-xs focus:outline-none focus:border-[#0F3C65]"
+                              />
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <form onSubmit={saveTrainingPair} className="space-y-3 border border-[#E5E7EB] rounded-xl p-4">

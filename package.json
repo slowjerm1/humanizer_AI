@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k \"node server/index.js\" \"python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload\" \"vite\"",
-    "server": "node server/index.js",
-    "api": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "dev": "concurrently -k \"node --env-file-if-exists=.env server/index.js\" \"python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend --reload-dir ai_engine --reload-dir detection_engine --reload-dir document_processing --reload-dir training\" \"vite\"",
+    "server": "node --env-file-if-exists=.env server/index.js",
+    "api": "python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend --reload-dir ai_engine --reload-dir detection_engine --reload-dir document_processing --reload-dir training",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },

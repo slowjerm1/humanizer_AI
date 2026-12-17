@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
+from starlette.concurrency import run_in_threadpool
 
 from backend.app.core.config import settings
 from backend.app.schemas.models import DetectRequest
@@ -15,7 +16,9 @@ router = APIRouter(tags=["detection"])
 
 
 @router.post("/detect")
-async def detect(request: DetectRequest) -> dict:
+def detect(request: DetectRequest) -> dict:
+    # Sync handler so the threadpool absorbs the optional perplexity/external
+    # model work instead of blocking the event loop.
     return detection_service.analyse(request)
 
 
@@ -28,7 +31,9 @@ async def detect_document(
 ) -> dict:
     data = await file.read()
     try:
-        extracted = extract_document(data, file.filename or "document.txt", ocr=ocr)
+        extracted = await run_in_threadpool(
+            extract_document, data, file.filename or "document.txt", ocr=ocr
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not extracted.text.strip():
@@ -38,7 +43,7 @@ async def detect_document(
         include_sentences=include_sentences,
         include_paragraphs=include_paragraphs,
     )
-    report = detection_service.analyse(request)
+    report = await run_in_threadpool(detection_service.analyse, request)
     report["document"] = {"filename": extracted.filename, "format": extracted.format}
     return report
 

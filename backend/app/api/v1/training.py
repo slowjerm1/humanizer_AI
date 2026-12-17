@@ -68,7 +68,7 @@ async def import_dataset(
 
 
 @router.post("/training/dataset/train-detector")
-async def train_detector() -> dict:
+def train_detector() -> dict:
     current = stats()
     if current["total"] < 20 or current["human"] < 10 or current["ai"] < 10:
         raise HTTPException(

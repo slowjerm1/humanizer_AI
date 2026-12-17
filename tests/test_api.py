@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from ai_engine.config import WritingMode
 from backend.app.main import app
 
 
@@ -20,7 +21,7 @@ def test_config_and_modes(client):
     config = client.get("/api/v1/config").json()
     assert any(mode["id"] == "human_written" for mode in config["modes"])
     modes = client.get("/api/v1/modes").json()
-    assert len(modes["modes"]) == 11
+    assert len(modes["modes"]) == len(WritingMode)
 
 
 def test_write_endpoints(client):

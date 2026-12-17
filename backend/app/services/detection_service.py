@@ -22,6 +22,7 @@ def analyse(request: DetectRequest) -> dict:
             "include_sentences": request.include_sentences,
             "include_paragraphs": request.include_paragraphs,
             "include_readiness": request.include_readiness,
+            "include_external": request.include_external,
             "detector": detector_fingerprint(),
         }
     )
@@ -37,6 +38,7 @@ def analyse(request: DetectRequest) -> dict:
             request.text,
             include_sentences=request.include_sentences,
             include_paragraphs=request.include_paragraphs,
+            include_external=request.include_external,
         )
         if request.include_readiness:
             # "Why?" panel: measurable properties plus concrete editing actions.
