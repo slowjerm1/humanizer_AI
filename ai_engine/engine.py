@@ -126,6 +126,7 @@ class WritingEngine:
     def __init__(self, lexicon: Lexicon | None = None) -> None:
         self.lexicon = lexicon or load_lexicon()
         self.ai_isms = resources.ai_isms()
+        self.plain_phrases = resources.plain_phrases()
         self.condensations = {**DEFAULT_CONDENSATIONS, **resources.condensations()}
         self.lexicon_variants = {
             "formal": resources.lexicon_formal(),
@@ -190,6 +191,18 @@ class WritingEngine:
         policy = config.policy()
         register_map = self.registers[policy["register"]]
         transforms: list[Transform] = []
+        # Targeted rewrites use curated wording only. The statistical lexicon and
+        # the formal word list swap words without checking their part of speech
+        # ("the use of" -> "the employ of"), which is too risky for an edit the
+        # user asked to make to one specific sentence.
+        curated_only = bool(config.extra.get("curated_only"))
+        if curated_only:
+            # "also" is only an opener in some sentences; mid-sentence, the register
+            # maps would give "it has plus grown" or "it has moreover grown".
+            register_map = {key: value for key, value in register_map.items() if key != "also"}
+            transforms.append(
+                PhraseSubstitution("plain_phrases", self.plain_phrases, 1.0, unique_targets=False)
+            )
         if rates["ai_ism"] > 0:
             transforms.append(PhraseSubstitution("ai_ism", register_map, rates["ai_ism"]))
         if policy["length_policy"] == "shorten":
@@ -201,7 +214,7 @@ class WritingEngine:
             transforms.append(WordinessReduction(min(1.0, rates["shorten"] + 0.15)))
         if rates["shorten"] > 0 and policy["length_policy"] in {"neutral", "shorten"}:
             transforms.append(PhraseSubstitution("shorten", FILLERS, rates["shorten"]))
-        if rates["lexical"] > 0:
+        if rates["lexical"] > 0 and not curated_only:
             transforms.append(LexicalSubstitution(rates["lexical"], self.lexicon))
             # WordNet widens coverage beyond the checked rewrite lexicon, but
             # only for the paraphrasing policies and only when the corpus is
@@ -211,7 +224,10 @@ class WritingEngine:
         # Register-specific vocabulary: formal modes upgrade everyday verbs,
         # simple/casual modes downgrade them. This is what makes the registers
         # readable as different voices rather than different probabilities.
-        if policy["register"] != "neutral" and rates["lexical"] > 0:
+        use_variant = policy["register"] != "neutral" and not (
+            curated_only and policy["register"] == "formal"
+        )
+        if use_variant and rates["lexical"] > 0:
             variant = self.lexicon_variants[policy["register"]]
             transforms.append(
                 PhraseSubstitution("register_lexicon", variant, min(0.8, rates["lexical"] + 0.25),
@@ -219,7 +235,8 @@ class WritingEngine:
             )
         if rates["contraction"] > 0:
             transforms.append(Contraction(self.contractions, rates["contraction"]))
-        if rates["spelling"] > 0:
+        # Converting one sentence would leave the document with mixed spelling.
+        if rates["spelling"] > 0 and not curated_only:
             if config.language == LanguageConvention.BRITISH_ENGLISH:
                 transforms.append(
                     SpellingConvention(self.us_to_gb, rates["spelling"], "us_to_gb")

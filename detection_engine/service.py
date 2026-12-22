@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from ai_engine.textutils import sentence_spans
+from ai_engine.textutils import Span, sentence_spans
 from detection_engine.attribution_model import AttributionModel, load_attribution_model
 from detection_engine.benchmark import benchmark_summary
 from detection_engine.calibration import Calibration, load_calibration
@@ -35,6 +35,44 @@ ENSEMBLE_VERSION = "4.2-transformer-ensemble"
 # A fine-tuned transformer is far stronger than the heuristic on fluent text, so
 # it leads the blend; the heuristic still tempers it on short or unusual inputs.
 ENSEMBLE_TRANSFORMER_WEIGHT = 0.6
+
+
+# A short first line without end punctuation, followed by a capital or a digit.
+_HEADING_RE = re.compile(r"[^\n]{0,79}[^\n\s.!?,;:][ \t]*\n\s*(?=[A-Z0-9\"'“‘(])")
+_HEADING_MAX_WORDS = 8
+_BLANK_LINE_RE = re.compile(r"\n\s*\n")
+
+
+def passage_spans(text: str) -> list[Span]:
+    """Sentence spans with headings and separate paragraphs split off.
+
+    The sentence splitter only breaks on end punctuation, so a heading would
+    otherwise be scored, highlighted and rewritten as part of the sentence below
+    it. Lines wrapped mid-sentence, as PDF text usually is, stay together.
+    """
+    spans: list[Span] = []
+
+    def add(start: int, end: int) -> None:
+        while start < end and text[start].isspace():
+            start += 1
+        while end > start and text[end - 1].isspace():
+            end -= 1
+        if start < end:
+            spans.append(Span(start, end, text[start:end]))
+
+    for span in sentence_spans(text):
+        start = span.start
+        while start < span.end:
+            gap = _BLANK_LINE_RE.search(text, start, span.end)
+            stop = gap.start() if gap else span.end
+            heading = _HEADING_RE.match(text, start, stop)
+            if heading and len(heading.group().split()) <= _HEADING_MAX_WORDS:
+                add(start, heading.end())
+                start = heading.end()
+                continue
+            add(start, stop)
+            start = gap.end() if gap else span.end
+    return spans
 
 
 def _top_drivers(signals, limit: int = 3) -> list[dict[str, object]]:
@@ -181,7 +219,7 @@ class DetectionService:
             )
             score = round(max(0.0, min(100.0, blended)), 2)
 
-        sentences = [span.text for span in sentence_spans(text)]
+        sentences = [span.text for span in passage_spans(text)]
         sentence_results = []
         if include_sentences:
             for index, sentence in enumerate(sentences):

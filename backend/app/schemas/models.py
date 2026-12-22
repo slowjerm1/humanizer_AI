@@ -95,6 +95,16 @@ class UndetectableRequest(BaseModel):
         )
 
 
+class RewriteSectionsRequest(WriteRequest):
+    """Rewrite chosen sentences until the local detector reads each one as human.
+
+    ``sentences`` holds indices from the ``sentences`` list that ``/detect``
+    returns for the same text. Everything else in the text is left untouched.
+    """
+
+    sentences: list[int] = Field(..., min_length=1, max_length=2_000)
+
+
 class DetectRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1_000_000)
     include_sentences: bool = True

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from ai_engine.evaluation import evaluate_modes
 from backend.app.schemas.models import (
     EvaluateWritingRequest,
+    RewriteSectionsRequest,
     UndetectableRequest,
     WriteRequest,
 )
@@ -14,6 +15,7 @@ from backend.app.services import (
     academic_service,
     human_written_service,
     paraphrase_service,
+    section_rewrite_service,
     undetectable_service,
     writing_service,
 )
@@ -39,6 +41,15 @@ def undetectable(request: UndetectableRequest) -> dict:
     in FastAPI's threadpool rather than blocking the event loop.
     """
     return undetectable_service.humanize_undetectable(request)
+
+
+@router.post("/rewrite/sections")
+def rewrite_sections(request: RewriteSectionsRequest) -> dict:
+    """Rewrite selected sentences in place, retrying until each reads as human."""
+    try:
+        return section_rewrite_service.rewrite_sections(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/humanize")
