@@ -29,6 +29,20 @@ async def upload_document(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/documents/extract")
+async def extract_document_text(
+    file: UploadFile = File(...), ocr: bool = Form(False)
+) -> dict:
+    """Return the text of an uploaded file without storing it."""
+    data = await file.read()
+    try:
+        return await run_in_threadpool(
+            document_service.extract_only, data, file.filename or "document.txt", ocr=ocr
+        )
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/documents/batch")
 async def batch_documents(
     files: list[UploadFile] = File(...),

@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import TrainingWorkbench from './components/TrainingWorkbench';
 import AcademicWorkspace from './components/AcademicWorkspace';
 import OperationsConsole from './components/OperationsConsole';
+import UploadDocButton from './components/UploadDocButton';
+import SectionRewritePanel, { type RewriteStyle, type SectionRewriteReview } from './components/SectionRewritePanel';
 import {
   Sparkles,
   CheckCircle2,
@@ -12,7 +14,6 @@ import {
   Languages,
   Settings,
   User,
-  Upload,
   Trash2,
   Copy,
   Check,
@@ -106,6 +107,10 @@ type DetectionSignal = {
   weight: number;
   detail: string;
 };
+
+// Sentences at or above this score are labelled mixed or AI by the detector.
+const FLAG_THRESHOLD = 40;
+const STRONG_FLAG_THRESHOLD = 65;
 
 type DetectionReport = {
   aiScore: number;
@@ -551,7 +556,13 @@ export default function App() {
   // while the textarea itself keeps focus, selection and typing behaviour.
   const editorTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const editorBackdropRef = useRef<HTMLDivElement | null>(null);
-  const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
+  // The exact text the current report describes. Highlights and sentence
+  // indices are only valid while the editor still holds it.
+  const [detectedText, setDetectedText] = useState('');
+  const [selectedSentences, setSelectedSentences] = useState<number[]>([]);
+  const [rewriteStyle, setRewriteStyle] = useState<RewriteStyle>('academic');
+  const [rewriteReview, setRewriteReview] = useState<SectionRewriteReview | null>(null);
+  const [isRewritingSections, setIsRewritingSections] = useState(false);
   const [uiNotice, setUiNotice] = useState('');
   const [aiResult, setAiResult] = useState<DetectionReport | null>(null);
   const [detectorTab, setDetectorTab] = useState<'overview' | 'details' | 'evidence'>('overview');
@@ -756,8 +767,6 @@ export default function App() {
     }
   };
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   const runParaphrase = async (
     textToUse = inputText,
     modeToUse = mode,
@@ -835,20 +844,6 @@ export default function App() {
     } catch {
       // Clipboard permission fallback
     }
-  };
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const content = ev.target?.result;
-      if (typeof content === 'string') {
-        setInputText(content);
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
   };
 
   const handleCopy = async () => {
@@ -958,6 +953,8 @@ export default function App() {
     if (!response.ok) throw new Error(report.detail || 'The updated text could not be rechecked.');
     const mapped = mapPythonDetection(report);
     setAiResult(mapped);
+    setDetectedText(text);
+    setSelectedSentences([]);
     return mapped;
   };
 
@@ -1017,9 +1014,22 @@ export default function App() {
     }
   };
 
+  const clearDetection = () => {
+    setAiResult(null);
+    setLastRewriteDelta(null);
+    setSelectedSentences([]);
+    setRewriteReview(null);
+  };
+
+  // Replace the shared tool text from a paste, sample or uploaded document.
+  const loadToolText = (text: string) => {
+    setToolInput(text);
+    clearDetection();
+  };
+
   const runAiDetector = async () => {
     if (!toolInput.trim()) return;
-    setSentenceRewrites({});
+    setRewriteReview(null);
     setLastRewriteDelta(null);
     setToolLoading(true);
     setUiNotice('');
@@ -1032,82 +1042,64 @@ export default function App() {
     }
   };
 
-  const paraphraseDetectedSentence = async (sentence: { text: string }, index: number) => {
-    const original = sentence.text.trim();
-    if (!original) return;
-    const sourceSnapshot = toolInput;
-    setSentenceRewrites((current) => ({ ...current, [index]: { original, rewritten: '', loading: true } }));
+  // Rewrite only the given sentences. The API retries each one until the
+  // detector reads it as human, and leaves the rest of the text untouched.
+  const rewriteSections = async (indices: number[]) => {
+    if (!aiResult || !indices.length || toolInput !== detectedText) return;
+    const previousText = toolInput;
+    const scoreBefore = aiResult.aiScore;
+    setIsRewritingSections(true);
+    setToolLoading(true);
+    setLastRewriteDelta(null);
     setUiNotice('');
     try {
-      const response = await fetch('/api/v1/paraphrase', {
+      const response = await fetch('/api/v1/rewrite/sections', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: original,
-          mode: 'paraphrase',
-          rewrite_level: 'balanced',
+          text: previousText,
+          sentences: indices,
+          mode: rewriteStyle,
           language: language === 'English (UK)' ? 'british_english' : 'american_english',
-          preserve_meaning: true,
-          preserve_citations: true,
-          preserve_structure: true,
-          preserve_technical_terms: true,
           ...writerRequestFields,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || 'Sentence paraphrasing failed.');
-      const rewritten = String(data.text || '').trim();
-      if (!rewritten) throw new Error('The paraphraser returned an empty sentence.');
-      // Do not overwrite edits made while the paraphrase request was running.
-      if (sourceSnapshot !== toolInputRef.current) throw new Error('The editor changed while this sentence was being rewritten. Run detection again.');
-      // Locate this exact detected occurrence in document order. Starting from the
-      // beginning can replace an earlier duplicate sentence by mistake.
-      const detectedSentences = aiResult?.sentences || [];
-      let searchFrom = 0;
-      for (let sentenceIndex = 0; sentenceIndex < index; sentenceIndex += 1) {
-        const priorText = detectedSentences[sentenceIndex]?.text?.trim();
-        if (!priorText) continue;
-        const priorPosition = sourceSnapshot.indexOf(priorText, searchFrom);
-        if (priorPosition >= 0) searchFrom = priorPosition + priorText.length;
-      }
-      const position = sourceSnapshot.indexOf(original, searchFrom);
-      if (position < 0) throw new Error('The highlighted sentence could not be located at its detected position. Run detection again.');
-      const updated = sourceSnapshot.slice(0, position) + rewritten + sourceSnapshot.slice(position + original.length);
-      setToolInput(updated);
-      setSentenceRewrites((current) => ({
-        ...current,
-        [index]: { original, rewritten, loading: false, applied: true, previousText: sourceSnapshot },
-      }));
-      setUiNotice('Sentence rewrite inserted automatically. Rechecking the updated text…');
-      try {
-        await verifyEditedText(updated);
-        setUiNotice('Rewrite inserted and the updated text has been rechecked.');
-      } catch (error) {
-        setUiNotice(error instanceof Error ? error.message : 'Rewrite inserted, but automatic rechecking failed.');
-      }
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data) throw new Error(data?.detail || 'The writing service is unavailable. Check that the Python API is running.');
+      // Do not overwrite edits made while the request was running.
+      if (previousText !== toolInputRef.current) throw new Error('The text changed during the rewrite, so nothing was replaced. Run detection again.');
+      const review = { items: data.sentences, warnings: data.warnings, scoreBefore, scoreAfter: null, previousText };
+      setToolInput(data.text);
+      setRewriteReview(review);
+      const report = await verifyEditedText(data.text);
+      setRewriteReview({ ...review, scoreAfter: report.aiScore });
     } catch (error) {
-      setSentenceRewrites((current) => ({
-        ...current,
-        [index]: { original, rewritten: '', loading: false, error: error instanceof Error ? error.message : 'Unable to paraphrase this sentence.' },
-      }));
+      setUiNotice(error instanceof Error ? error.message : 'The selected sentences could not be rewritten.');
+    } finally {
+      setIsRewritingSections(false);
+      setToolLoading(false);
     }
   };
 
-  const undoSentenceRewrite = (index: number) => {
-    const item = sentenceRewrites[index];
-    if (!item?.applied || !item.previousText) return;
-    setToolInput(item.previousText);
-    setSentenceRewrites({});
-    void verifyEditedText(item.previousText).catch((error) =>
-      setUiNotice(error instanceof Error ? error.message : 'Undo completed, but rechecking failed.')
-    );
-    setUiNotice('Automatic insertion undone.');
+  const undoSectionRewrite = async () => {
+    if (!rewriteReview) return;
+    const { previousText } = rewriteReview;
+    loadToolText(previousText);
+    setToolLoading(true);
+    try {
+      await verifyEditedText(previousText);
+    } catch (error) {
+      setUiNotice(error instanceof Error ? error.message : 'The rewrite was undone, but the text could not be rechecked.');
+    } finally {
+      setToolLoading(false);
+    }
   };
 
   const runHumanizeLoop = async () => {
     if (!toolInput.trim()) return;
     setToolLoading(true);
     setLastRewriteDelta(null);
+    setRewriteReview(null);
     setUiNotice('');
     try {
       // Always measure the current text freshly so the "before" number is
@@ -1269,7 +1261,7 @@ export default function App() {
   // is nothing above the flag threshold, which keeps the textarea in plain mode.
   type EditorSegment = { text: string; score: number | null; index: number | null };
   const highlightSegments: EditorSegment[] | null = (() => {
-    if (!aiResult || !toolInput) return null;
+    if (!aiResult || !toolInput || toolInput !== detectedText) return null;
     const segments: EditorSegment[] = [];
     let cursor = 0;
     aiResult.sentences.forEach((sentence, index) => {
@@ -1282,16 +1274,39 @@ export default function App() {
       cursor = position + needle.length;
     });
     if (cursor < toolInput.length) segments.push({ text: toolInput.slice(cursor), score: null, index: null });
-    return segments.some((segment) => segment.index !== null && (segment.score ?? 0) >= 40) ? segments : null;
+    return segments.some((segment) => segment.index !== null && (segment.score ?? 0) >= FLAG_THRESHOLD) ? segments : null;
   })();
-  const flaggedEditorSentences = (() => {
-    if (!highlightSegments) return [];
-    return aiResult
-      ? aiResult.sentences
-          .map((sentence, index) => ({ sentence, index }))
-          .filter(({ sentence }) => sentence.aiProbability >= 40 && toolInput.includes(sentence.text.trim()))
-      : [];
-  })();
+  const flaggedSentences = (highlightSegments || []).flatMap(({ text, score, index }) =>
+    index !== null && (score ?? 0) >= FLAG_THRESHOLD ? [{ index, text, score: score ?? 0 }] : []
+  );
+
+  const toggleSentence = (index: number) =>
+    setSelectedSentences((current) =>
+      current.includes(index) ? current.filter((item) => item !== index) : [...current, index]
+    );
+
+  // The textarea sits on top of the highlights, so a click is mapped to the
+  // sentence under the caret. Dragging across the text selects every red
+  // sentence it touches.
+  const selectHighlightAtCaret = () => {
+    const textarea = editorTextareaRef.current;
+    if (!textarea || !highlightSegments || toolLoading) return;
+    const { selectionStart, selectionEnd } = textarea;
+    const isClick = selectionStart === selectionEnd;
+    const touched: number[] = [];
+    let start = 0;
+    highlightSegments.forEach(({ text, score, index }) => {
+      const end = start + text.length;
+      const overlaps = isClick
+        ? selectionStart >= start && selectionStart < end
+        : selectionStart < end && selectionEnd > start;
+      if (overlaps && index !== null && (score ?? 0) >= FLAG_THRESHOLD) touched.push(index);
+      start = end;
+    });
+    if (!touched.length) return;
+    if (isClick) toggleSentence(touched[0]);
+    else setSelectedSentences((current) => [...new Set([...current, ...touched])]);
+  };
 
   // Keep the highlight backdrop aligned with the textarea: match its scroll
   // position and reserve the same width taken by a vertical scrollbar so the
@@ -1410,16 +1425,12 @@ export default function App() {
                       {toolInput.trim() ? toolInput.trim().split(/\s+/).length : 0} words
                     </span>
                     <div className="flex items-center gap-2">
+                      <UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} />
                       <button
                         onClick={async () => {
                           try {
                             const t = await navigator.clipboard.readText();
-                            if (t) {
-                              setToolInput(t);
-                              setAiResult(null);
-                              setLastRewriteDelta(null);
-                              setSentenceRewrites({});
-                            }
+                            if (t) loadToolText(t.replace(/\r\n?/g, '\n'));
                           } catch {}
                         }}
                         className="flex items-center gap-1.5 bg-[#0F3C65] hover:bg-[#0B2E4E] text-white text-xs font-semibold px-3 py-1.5 rounded-full transition cursor-pointer"
@@ -1429,7 +1440,7 @@ export default function App() {
                       </button>
                       <button
                         onClick={() =>
-                          setToolInput(
+                          loadToolText(
                             'Furthermore, modern technology plays a crucial role in contemporary society. It is important to note that individuals utilize digital platforms to maximize productivity. Consequently, organizations must adapt to these comprehensive changes in order to remain competitive.'
                           )
                         }
@@ -1440,27 +1451,48 @@ export default function App() {
                     </div>
                   </div>
 
+                  <SectionRewritePanel
+                    flagged={flaggedSentences}
+                    selected={selectedSentences}
+                    style={rewriteStyle}
+                    review={rewriteReview}
+                    busy={isRewritingSections}
+                    disabled={toolLoading}
+                    onToggle={toggleSentence}
+                    onSelect={setSelectedSentences}
+                    onStyle={setRewriteStyle}
+                    onRewrite={() =>
+                      void rewriteSections(
+                        selectedSentences.length ? selectedSentences : flaggedSentences.map((item) => item.index)
+                      )
+                    }
+                    onUndo={() => void undoSectionRewrite()}
+                  />
+
                   <div className="relative flex-1 min-h-[300px]">
                     {highlightSegments && (
                       <div
                         ref={editorBackdropRef}
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#1F2937]"
+                        className="pointer-events-none absolute inset-0 overflow-hidden [scrollbar-gutter:stable] whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#1F2937]"
                       >
-                        {highlightSegments.map((segment, segmentIndex) =>
-                          segment.index === null ? (
-                            <span key={segmentIndex}>{segment.text}</span>
+                        {highlightSegments.map(({ text, score, index }, segmentIndex) =>
+                          index === null || (score ?? 0) < FLAG_THRESHOLD ? (
+                            <span key={segmentIndex}>{text}</span>
                           ) : (
+                            // No padding or bold here: anything that changes the
+                            // text width would misalign it with the textarea.
                             <mark
                               key={segmentIndex}
-                              title={`Sentence ${segment.index + 1} · ${(segment.score ?? 0).toFixed(0)}% AI-like`}
-                              className={`rounded px-0.5 ${
-                                (segment.score ?? 0) >= 60
-                                  ? 'bg-[#FECACA] text-[#7F1D1D]'
-                                  : 'bg-[#FDE68A] text-[#7C2D12]'
+                              className={`rounded-sm box-decoration-clone ${
+                                selectedSentences.includes(index)
+                                  ? 'bg-[#B91C1C] text-white'
+                                  : (score ?? 0) >= STRONG_FLAG_THRESHOLD
+                                    ? 'bg-[#FCA5A5] text-[#7F1D1D]'
+                                    : 'bg-[#FEE2E2] text-[#991B1B]'
                               }`}
                             >
-                              {segment.text}
+                              {text}
                             </mark>
                           )
                         )}
@@ -1470,11 +1502,11 @@ export default function App() {
                       ref={editorTextareaRef}
                       value={toolInput}
                       onChange={(e) => {
-                        setToolInput(e.target.value);
-                        setAiResult(null);
-                        setLastRewriteDelta(null);
-                        setSentenceRewrites({});
+                        loadToolText(e.target.value);
                       }}
+                      onClick={selectHighlightAtCaret}
+                      readOnly={isRewritingSections}
+                      aria-label="Text to check for AI writing"
                       onScroll={() => {
                         if (editorBackdropRef.current && editorTextareaRef.current) {
                           editorBackdropRef.current.scrollTop = editorTextareaRef.current.scrollTop;
@@ -1482,44 +1514,11 @@ export default function App() {
                         }
                       }}
                       placeholder="Add at least 40 words to detect AI content..."
-                      className={`relative w-full h-full min-h-[300px] resize-none border-0 focus:outline-none bg-transparent text-[15px] leading-relaxed caret-[#1F2937] placeholder:text-[#9CA3AF] ${
+                      className={`relative w-full h-full min-h-[300px] resize-none overflow-auto [scrollbar-gutter:stable] border-0 focus:outline-none bg-transparent text-[15px] leading-relaxed caret-[#1F2937] placeholder:text-[#9CA3AF] ${
                         highlightSegments ? 'text-transparent' : 'text-[#1F2937]'
                       }`}
                     />
                   </div>
-
-                  {highlightSegments && flaggedEditorSentences.length > 0 && (
-                    <div className="mt-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#92400E]">
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        {flaggedEditorSentences.length} AI-flagged section
-                        {flaggedEditorSentences.length > 1 ? 's' : ''} highlighted in your text
-                      </div>
-                      <p className="mt-1 text-[11px] leading-relaxed text-[#92400E]/80">
-                        Rewrite only these highlighted sentences — the rest of your text is left untouched and meaning is
-                        preserved.
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {flaggedEditorSentences.map(({ sentence, index }) => {
-                          const rewrite = sentenceRewrites[index];
-                          return (
-                            <button
-                              key={index}
-                              onClick={() => void paraphraseDetectedSentence(sentence, index)}
-                              disabled={toolLoading || rewrite?.loading}
-                              title={sentence.text}
-                              className="inline-flex items-center gap-1 rounded-full bg-[#0F3C65] text-white px-3 py-1.5 text-[10px] font-semibold disabled:opacity-50 transition hover:bg-[#0B2E4E]"
-                            >
-                              <Wand2 className="w-3 h-3" />
-                              {rewrite?.loading
-                                ? `Rewriting S${index + 1}…`
-                                : `Rewrite S${index + 1} (${sentence.aiProbability.toFixed(0)}%)`}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
 
                   {/* Bottom Floating Action Pill: Rewrite | Detect AI */}
                   <div className="pt-4 flex items-center justify-center relative">
@@ -2096,59 +2095,34 @@ export default function App() {
                           )}
 
                           {aiResult.sentences.map((s, idx) => {
-                            const rewrite = sentenceRewrites[idx];
-                            const flagged = s.aiProbability >= 40;
+                            const flagged = s.aiProbability >= FLAG_THRESHOLD;
                             return (
                               <div
                                 key={idx}
                                 className={`p-2.5 rounded-lg border text-xs ${
-                                  s.aiProbability >= 60
-                                    ? 'bg-[#FEF2F2] border-[#FECACA]'
-                                    : s.aiProbability >= 40
-                                      ? 'bg-[#FFFBEB] border-[#FDE68A]'
+                                  s.aiProbability >= STRONG_FLAG_THRESHOLD
+                                    ? 'bg-[#FEE2E2] border-[#FCA5A5]'
+                                    : flagged
+                                      ? 'bg-[#FEF2F2] border-[#FECACA]'
                                       : 'bg-[#F8F9FA] border-[#E5E7EB]'
                                 }`}
                               >
                                 <div className="flex items-start gap-2">
                                   <span className="text-[10px] font-bold text-[#6B7280] pt-0.5">S{idx + 1}</span>
-                                  <p className="text-[#1F2937] flex-1 leading-relaxed">{flagged ? <mark className="rounded px-0.5 bg-[#FDE68A] text-[#1F2937]">{s.text}</mark> : s.text}</p>
+                                  <p className={`flex-1 leading-relaxed ${flagged ? 'text-[#991B1B]' : 'text-[#1F2937]'}`}>{s.text}</p>
                                 </div>
                                 <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
                                   <span>{s.reason}</span>
                                   <span className="font-semibold">{s.aiProbability}% AI-like</span>
                                 </div>
                                 {flagged && (
-                                  <div className="mt-2 flex flex-wrap items-center gap-1.5"><span className="text-[10px] text-[#6B7280]">Highlighted sentence · rewrite replaces this exact position</span>
-                                    <button
-                                      onClick={() => void paraphraseDetectedSentence(s, idx)}
-                                      disabled={toolLoading || rewrite?.loading}
-                                      className="rounded-full bg-[#0F3C65] text-white px-3 py-1.5 text-[10px] font-semibold disabled:opacity-50"
-                                    >
-                                      {rewrite?.loading ? 'Rewriting…' : 'Rewrite & insert here'}
-                                    </button>
-
-                                  </div>
-                                )}
-                                {rewrite?.error && <p role="alert" className="mt-2 text-[11px] text-red-700">{rewrite.error}</p>}
-                                {rewrite?.rewritten && (
-                                  <div className="mt-2 rounded-lg border border-emerald-200 bg-white p-2.5 space-y-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                                        {rewrite.applied ? 'Automatically inserted' : 'Rewritten sentence'}
-                                      </div>
-                                      <button onClick={() => void copyText(rewrite.rewritten)} className="inline-flex items-center gap-1 rounded-full border border-slate-300 px-2.5 py-1 text-[10px] font-semibold text-slate-700">
-                                        <Copy className="w-3 h-3" /> Copy
-                                      </button>
-                                    </div>
-                                    <p className="text-xs text-[#374151]">{rewrite.rewritten}</p>
-                                    {rewrite.applied && (
-                                      <div className="flex justify-end">
-                                        <button onClick={() => undoSentenceRewrite(idx)} className="rounded-full border border-slate-300 px-3 py-1.5 text-[10px] font-semibold text-slate-700">
-                                          Undo insertion
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
+                                  <button
+                                    onClick={() => void rewriteSections([idx])}
+                                    disabled={toolLoading || toolInput !== detectedText}
+                                    className="mt-2 rounded-full bg-[#0F3C65] text-white px-3 py-1.5 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                  >
+                                    Rewrite this sentence
+                                  </button>
                                 )}
                               </div>
                             );
@@ -2260,9 +2234,9 @@ export default function App() {
               </div>
             </div>
           ) : activeTool === 'Humanizer Flow' ? (
-            <div className="max-w-5xl mx-auto space-y-4"><div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Humanizer Flow</h2><p className="text-xs text-slate-600">Rewrite, audit the result and review the changes. This workflow does not promise to bypass AI detectors.</p><textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste your draft..." className="w-full min-h-[220px] border rounded-xl p-3 text-sm" /><div className="flex justify-end"><button onClick={runHumanizeLoop} disabled={!toolInput.trim() || toolLoading} className="bg-[#0F3C65] text-white rounded-full px-6 py-2 text-sm disabled:opacity-50">{toolLoading ? 'Rewriting and checking…' : 'Humanize and review'}</button></div></div></div>
+            <div className="max-w-5xl mx-auto space-y-4"><div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Humanizer Flow</h2><p className="text-xs text-slate-600">Rewrite, audit the result and review the changes. This workflow does not promise to bypass AI detectors.</p><textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste your draft..." className="w-full min-h-[220px] border rounded-xl p-3 text-sm" /><div className="flex justify-between"><UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} /><button onClick={runHumanizeLoop} disabled={!toolInput.trim() || toolLoading} className="bg-[#0F3C65] text-white rounded-full px-6 py-2 text-sm disabled:opacity-50">{toolLoading ? 'Rewriting and checking…' : 'Humanize and review'}</button></div></div></div>
           ) : activeTool === 'Plagiarism Checker' ? (
-            <div className="max-w-5xl mx-auto space-y-4"><div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Plagiarism / source-overlap checker</h2><p className="text-xs text-slate-600">Compares your draft only with the reference text you provide. It does not search the internet or certify originality.</p><textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste your document..." className="w-full min-h-[150px] border rounded-xl p-3 text-sm" /><input value={plagiarismSourceName} onChange={(e) => setPlagiarismSourceName(e.target.value)} placeholder="Reference source name" className="w-full border rounded-lg p-2 text-sm" /><textarea value={plagiarismSourceText} onChange={(e) => setPlagiarismSourceText(e.target.value)} placeholder="Paste the comparison source..." className="w-full min-h-[130px] border rounded-xl p-3 text-sm" /><div className="flex justify-end"><button onClick={runPlagiarismCheck} disabled={!toolInput.trim() || !plagiarismSourceText.trim() || toolLoading} className="bg-[#0F3C65] text-white rounded-full px-6 py-2 text-sm disabled:opacity-50">{toolLoading ? 'Comparing…' : 'Compare sources'}</button></div></div>{plagiarismResult && <div className="bg-white border rounded-2xl p-5 space-y-2"><div className="font-semibold">Similarity: {plagiarismResult.overall_similarity}% ({plagiarismResult.level})</div><p className="text-xs text-slate-600">{plagiarismResult.scope}</p>{plagiarismResult.matches?.map((match: any, i: number) => <div key={i} className="border-t pt-2 text-sm"><b>{match.source}</b> · {match.similarity}% · {match.matched_words} matched words<p className="text-xs text-slate-600">{match.excerpt_text}</p></div>)}</div>}</div>
+            <div className="max-w-5xl mx-auto space-y-4"><div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Plagiarism / source-overlap checker</h2><p className="text-xs text-slate-600">Compares your draft only with the reference text you provide. It does not search the internet or certify originality.</p><textarea value={toolInput} onChange={(e) => setToolInput(e.target.value)} placeholder="Paste your document..." className="w-full min-h-[150px] border rounded-xl p-3 text-sm" /><UploadDocButton label="Upload your document" onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} /><input value={plagiarismSourceName} onChange={(e) => setPlagiarismSourceName(e.target.value)} placeholder="Reference source name" className="w-full border rounded-lg p-2 text-sm" /><textarea value={plagiarismSourceText} onChange={(e) => setPlagiarismSourceText(e.target.value)} placeholder="Paste the comparison source..." className="w-full min-h-[130px] border rounded-xl p-3 text-sm" /><div className="flex justify-between"><UploadDocButton label="Upload comparison source" onText={setPlagiarismSourceText} onNotice={setUiNotice} disabled={toolLoading} /><button onClick={runPlagiarismCheck} disabled={!toolInput.trim() || !plagiarismSourceText.trim() || toolLoading} className="bg-[#0F3C65] text-white rounded-full px-6 py-2 text-sm disabled:opacity-50">{toolLoading ? 'Comparing…' : 'Compare sources'}</button></div></div>{plagiarismResult && <div className="bg-white border rounded-2xl p-5 space-y-2"><div className="font-semibold">Similarity: {plagiarismResult.overall_similarity}% ({plagiarismResult.level})</div><p className="text-xs text-slate-600">{plagiarismResult.scope}</p>{plagiarismResult.matches?.map((match: any, i: number) => <div key={i} className="border-t pt-2 text-sm"><b>{match.source}</b> · {match.similarity}% · {match.matched_words} matched words<p className="text-xs text-slate-600">{match.excerpt_text}</p></div>)}</div>}</div>
           ) : activeTool === 'Citation Generator' ? (
             <div className="max-w-3xl mx-auto bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><h2 className="font-bold text-lg">Citation generator</h2><p className="text-xs text-slate-600">Creates a formatted draft reference (Harvard by default) from the details you supply. It does not discover or verify publication records.</p><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-xs font-semibold">Citation style<select value={citationStyle} onChange={(e) => setCitationStyle(e.target.value)} className="mt-1 w-full border rounded-lg p-2 text-sm bg-white">{REFERENCE_STYLES.map((x) => <option key={x} value={x}>{x}</option>)}</select></label><label className="text-xs font-semibold">Source type<select value={citationType} onChange={(e) => setCitationType(e.target.value)} className="mt-1 w-full border rounded-lg p-2 text-sm bg-white">{REFERENCE_TYPES.map((x) => <option key={x} value={x}>{x}</option>)}</select></label></div><input value={citationAuthor} onChange={(e) => setCitationAuthor(e.target.value)} placeholder="Author / organisation (e.g. Smith, J.)" className="w-full border rounded-lg p-2 text-sm" /><input value={citationYear} onChange={(e) => setCitationYear(e.target.value)} placeholder="Year" className="w-full border rounded-lg p-2 text-sm" /><input value={citationTitle} onChange={(e) => setCitationTitle(e.target.value)} placeholder="Title of work" className="w-full border rounded-lg p-2 text-sm" /><input value={citationPublication} onChange={(e) => setCitationPublication(e.target.value)} placeholder="Journal, publisher or website details" className="w-full border rounded-lg p-2 text-sm" /><input value={citationDoi} onChange={(e) => setCitationDoi(e.target.value)} placeholder="DOI (optional)" className="w-full border rounded-lg p-2 text-sm" /><button onClick={generateCitation} className="bg-[#0F3C65] text-white rounded-full px-5 py-2 text-sm">Generate {citationStyle} reference</button>{citationResult && <div className="border rounded-xl p-3 text-sm"><p>{citationResult}</p><button onClick={() => void copyText(citationResult)} className="mt-2 text-xs font-semibold text-[#0F3C65]">Copy reference</button></div>}</div>
           ) : activeTool === 'Translator' ? (
@@ -2272,7 +2246,7 @@ export default function App() {
                 <p className="text-xs text-[#6B7280]">Translate using the configured local Ollama model. Meaning, names, numbers, citations and paragraph breaks are preserved where possible.</p>
                 <div className="flex items-center gap-2"><label htmlFor="translation-target" className="text-xs font-semibold">Translate into</label><select id="translation-target" value={translationTarget} onChange={(e) => setTranslationTarget(e.target.value)} className="border border-[#D1D5DB] rounded-lg px-3 py-2 text-sm bg-white">{['English','French','Spanish','German','Portuguese','Italian','Dutch','Arabic','Chinese (Simplified)','Japanese','Korean','Hindi','Swahili','Twi'].map((lang) => <option key={lang} value={lang}>{lang}</option>)}</select></div>
                 <textarea value={toolInput} onChange={(e) => { setToolInput(e.target.value); setTranslationResult(''); }} placeholder="Enter text to translate..." className="w-full min-h-[190px] border border-[#E5E7EB] rounded-xl p-3 text-sm" />
-                <div className="flex justify-end"><button onClick={runTranslation} disabled={!toolInput.trim() || translationLoading} className="bg-[#0F3C65] hover:bg-[#0B2E4E] disabled:opacity-50 text-white text-sm font-semibold px-6 py-2 rounded-full">{translationLoading ? 'Translating…' : 'Translate'}</button></div>
+                <div className="flex justify-between"><UploadDocButton onText={(text) => { loadToolText(text); setTranslationResult(''); }} onNotice={setUiNotice} disabled={translationLoading} /><button onClick={runTranslation} disabled={!toolInput.trim() || translationLoading} className="bg-[#0F3C65] hover:bg-[#0B2E4E] disabled:opacity-50 text-white text-sm font-semibold px-6 py-2 rounded-full">{translationLoading ? 'Translating…' : 'Translate'}</button></div>
               </div>
               {translationResult && <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><div className="flex justify-between items-center"><h3 className="font-semibold text-sm">Translation</h3><button onClick={() => void copyText(translationResult)} className="text-xs font-semibold text-[#0F3C65]">Copy translation</button></div><textarea readOnly value={translationResult} className="w-full min-h-[190px] border border-[#E5E7EB] rounded-xl p-3 text-sm" /></div>}
             </div>
@@ -2289,7 +2263,8 @@ export default function App() {
                   placeholder="Enter your draft to get tone, clarity, and readability feedback..."
                   className="w-full min-h-[180px] border border-[#E5E7EB] rounded-xl p-3 text-sm focus:outline-none focus:border-[#0F3C65]"
                 />
-                <div className="mt-3 flex justify-end">
+                <div className="mt-3 flex justify-between">
+                  <UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} />
                   <button
                     onClick={runWritingAssistant}
                     disabled={!toolInput.trim() || toolLoading}
@@ -2345,7 +2320,8 @@ export default function App() {
                   placeholder="Paste text to check for grammar, spelling, and spacing issues..."
                   className="w-full min-h-[180px] border border-[#E5E7EB] rounded-xl p-3 text-sm focus:outline-none focus:border-[#0F3C65]"
                 />
-                <div className="mt-3 flex justify-end">
+                <div className="mt-3 flex justify-between">
+                  <UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} />
                   <button
                     onClick={runGrammarCheck}
                     disabled={!toolInput.trim() || toolLoading}
@@ -2409,7 +2385,8 @@ export default function App() {
                   placeholder="Paste an article or long text to summarize..."
                   className="w-full min-h-[180px] border border-[#E5E7EB] rounded-xl p-3 text-sm focus:outline-none focus:border-[#0F3C65]"
                 />
-                <div className="mt-3 flex justify-end">
+                <div className="mt-3 flex justify-between">
+                  <UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} />
                   <button
                     onClick={runSummarize}
                     disabled={!toolInput.trim() || toolLoading}
@@ -2612,21 +2589,14 @@ export default function App() {
                     {/* Left Pane Footer */}
                     <div className="pt-3 mt-2 border-t border-[#F3F4F6] flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept=".txt,.md"
-                          onChange={handleFileUpload}
-                          className="hidden"
+                        <UploadDocButton
+                          onText={(text) => {
+                            setInputText(text);
+                            setResult(null);
+                            setActiveToken(null);
+                          }}
+                          onNotice={setUiNotice}
                         />
-                        <button
-                          onClick={() => fileInputRef.current?.click()}
-                          title="Upload Doc (.txt, .md)"
-                          className="flex items-center gap-1 text-xs font-medium text-[#4B5563] hover:text-[#111827] px-2.5 py-1.5 rounded-md hover:bg-[#F3F4F6] transition cursor-pointer"
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Upload Doc</span>
-                        </button>
                         {inputText && (
                           <button
                             onClick={() => {

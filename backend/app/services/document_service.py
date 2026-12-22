@@ -52,9 +52,28 @@ def _extract(data: bytes, filename: str, ocr: bool = False) -> ExtractedDocument
     return extracted
 
 
-def upload(data: bytes, filename: str, mime: str | None = None, ocr: bool = False) -> dict:
+def _check_size(data: bytes) -> None:
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise ValueError(f"File exceeds the {settings.max_upload_mb} MB upload limit")
+
+
+def extract_only(data: bytes, filename: str, ocr: bool = False) -> dict:
+    """Return a file's text without saving it to the library or the cache."""
+    _check_size(data)
+    extracted = extract_document(data, filename, ocr=ocr)
+    if not extracted.text.strip():
+        raise ValueError(f"No text was found in {filename}.")
+    return {
+        "filename": filename,
+        "format": extracted.format,
+        "text": extracted.text,
+        "word_count": len(extracted.text.split()),
+        "metadata": extracted.metadata,
+    }
+
+
+def upload(data: bytes, filename: str, mime: str | None = None, ocr: bool = False) -> dict:
+    _check_size(data)
     extracted = _extract(data, filename, ocr=ocr)
     document_id = db.new_id("doc_")
     path = _text_path(document_id)

@@ -21,7 +21,7 @@ SHINGLE = 8
 # Hyphens join a token: "long-term" is one word for matching, exactly as in the
 # rewrite engine, so a shared phrase is not split into two shorter shingles.
 _WORD_RE = re.compile(r"[A-Za-z]+(?:['’\-][A-Za-z]+)*")
-SUPPORTED_SUFFIXES = {".txt", ".md", ".docx", ".pdf"}
+SUPPORTED_SUFFIXES = {".txt", ".md", ".doc", ".docx", ".pdf"}
 
 
 def _normalised_tokens(text: str) -> list[str]:

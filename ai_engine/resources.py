@@ -36,6 +36,11 @@ def ai_isms_casual() -> dict[str, str]:
     return dict(_load("ai_isms_casual.json"))
 
 
+def plain_phrases() -> dict[str, str]:
+    """Register-neutral plain wording for formulaic phrases ("" drops the phrase)."""
+    return dict(_load("plain_phrases.json"))
+
+
 def lexicon_blocklist() -> dict[str, list[str]]:
     """Substitutions that are never applied, even if a dataset contains them."""
     data = _load("lexicon_blocklist.json")

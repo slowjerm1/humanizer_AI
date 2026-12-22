@@ -42,7 +42,7 @@ def plagiarism(payload: PlagiarismRequest) -> dict:
             status_code=400,
             detail=(
                 "No comparison sources. Supply `sources` or a local `folder` of .txt/.md/"
-                ".docx/.pdf files. This check never searches the web."
+                ".doc/.docx/.pdf files. This check never searches the web."
             ),
         )
     return plagiarism_service.compare_with_sources(payload.text, sources)
