@@ -29,6 +29,8 @@ The builder:
 
 It also exports `data/processed/writing_examples.jsonl`, containing records with `source_text`, `target_text`, mode, tone, level, language, domain and licence. This is preparation for the optional local fine-tuning phase; no model is trained by default.
 
+The writer does not use this lexicon by default. Many learned pairs are only right in the sentence they came from, so they can change the meaning elsewhere. Set `HUMANISEAI_LEARNED_LEXICON=1` to turn it on.
+
 ### Licence
 
 ASSET is **CC BY-NC 4.0**. The derived lexicon is for non-commercial use with attribution. Cite:

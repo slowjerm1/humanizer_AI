@@ -4,7 +4,8 @@ HumaniseAI is designed to work fully offline with a deterministic engine.
 An optional **local** open-weight model can be used for deeper paraphrasing
 and more natural academic / human-written output.
 
-No cloud APIs are ever called.
+This guide covers local models only. Cloud providers are separate, need an API
+key, and are used only when you select one; see the main README.
 
 ## Requirements
 

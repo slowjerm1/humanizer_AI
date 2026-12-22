@@ -33,7 +33,8 @@ This means:
 The writing engine is deterministic and data-driven:
 
 - **Phrase simplification** — curated formulaic-to-natural mappings.
-- **Lexical substitution** — weighted substitutions learned from ASSET human rewrites.
+- **Lexical substitution** — a hand-checked word list. Substitutions learned from ASSET are off by default because many are wrong out of context; set `HUMANISEAI_LEARNED_LEXICON=1` to add them.
+- **Context paraphrases** — `ai_engine/paraphrasing.py` offers a phrase only where the surrounding words make the swap safe ("we need to", but not "the need to").
 - **Sentence splitting** — rule-based splitting at semicolons and coordinating conjunctions.
 - **Contractions, spelling, transitions, framing** — deterministic transforms.
 - **Protection layer** — citations, acronyms, numeric expressions, proper names and structure are masked before transformation and restored afterwards.
@@ -50,7 +51,13 @@ The report explicitly states that results are probabilistic and not proof of aut
 
 The quality engine compares original and revised text across citations, numbers, entities, terminology, structure, readability, repetition, grammar and completeness. Warnings are evidence for human review, not automatic verdicts.
 
-### 5. Local persistence and privacy
+### 5. Writing tools are rule-based and offline
+
+- `proofreader.py` and `spelling.py` find mistakes and return positions, explanations and corrections. A correction is marked `auto` only when it is safe to apply without review.
+- `summarizer.py` picks sentences from the text and never writes new ones.
+- `writing_review.py` scores a draft for a chosen audience and ranks what to improve.
+
+### 6. Local persistence and privacy
 
 SQLite stores metadata and session text. Uploaded document text is stored under `storage/documents`, separate from metadata. Reports are written to `storage/reports`. All directories are Git-ignored and can be deleted by the user.
 
