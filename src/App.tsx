@@ -553,6 +553,7 @@ export default function App() {
   const editorBackdropRef = useRef<HTMLDivElement | null>(null);
   const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
   const [uiNotice, setUiNotice] = useState('');
+  const [isReadingFile, setIsReadingFile] = useState(false);
   const [aiResult, setAiResult] = useState<DetectionReport | null>(null);
   const [detectorTab, setDetectorTab] = useState<'overview' | 'details' | 'evidence'>('overview');
   const [lastRewriteDelta, setLastRewriteDelta] = useState<{
@@ -837,18 +838,36 @@ export default function App() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const content = ev.target?.result;
-      if (typeof content === 'string') {
-        setInputText(content);
-      }
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+    setIsReadingFile(true);
+    setUiNotice('');
+    try {
+      let content: string;
+      if (/\.(docx?|pdf)$/i.test(file.name)) {
+        // Word and PDF are binary formats, so the Python service extracts the text.
+        const form = new FormData();
+        form.append('file', file);
+        form.append('ocr', 'true');
+        const response = await fetch('/api/v1/documents/extract', { method: 'POST', body: form });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data) {
+          throw new Error(data?.detail || 'The document service is unavailable. Check that the Python API is running.');
+        }
+        content = String(data.text);
+      } else {
+        content = await file.text();
+      }
+      setInputText(content);
+      setResult(null);
+      setActiveToken(null);
+    } catch (error) {
+      setUiNotice(`Could not open ${file.name}: ${error instanceof Error ? error.message : 'unknown error'}`);
+    } finally {
+      setIsReadingFile(false);
+    }
   };
 
   const handleCopy = async () => {
@@ -2615,17 +2634,18 @@ export default function App() {
                         <input
                           ref={fileInputRef}
                           type="file"
-                          accept=".txt,.md"
+                          accept=".doc,.docx,.pdf,.txt,.md"
                           onChange={handleFileUpload}
                           className="hidden"
                         />
                         <button
                           onClick={() => fileInputRef.current?.click()}
-                          title="Upload Doc (.txt, .md)"
-                          className="flex items-center gap-1 text-xs font-medium text-[#4B5563] hover:text-[#111827] px-2.5 py-1.5 rounded-md hover:bg-[#F3F4F6] transition cursor-pointer"
+                          disabled={isReadingFile}
+                          title="Upload a Word (.doc, .docx), PDF, .txt or .md file"
+                          className="flex items-center gap-1 text-xs font-medium text-[#4B5563] hover:text-[#111827] px-2.5 py-1.5 rounded-md hover:bg-[#F3F4F6] transition cursor-pointer disabled:opacity-50 disabled:cursor-wait"
                         >
                           <Upload className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Upload Doc</span>
+                          <span className="hidden sm:inline">{isReadingFile ? 'Reading…' : 'Upload Doc'}</span>
                         </button>
                         {inputText && (
                           <button
