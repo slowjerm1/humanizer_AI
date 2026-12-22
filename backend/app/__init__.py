@@ -1,0 +1,1 @@
+"""HumaniseAI backend application."""
