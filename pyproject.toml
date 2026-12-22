@@ -77,12 +77,15 @@ quality = [
 ]
 ocr = ["pytesseract>=0.3.10", "pdf2image>=1.17"]
 # Expose the local tools over the Model Context Protocol (stdio server + client).
-mcp = ["mcp>=1.2"]
+# 2.x renamed mcp.server.fastmcp, which backend/app/mcp/server.py imports.
+mcp = ["mcp>=1.2,<2"]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=4.1",
     "httpx>=0.27",
     "ruff>=0.4",
+    # tests/test_mcp.py runs the MCP server.
+    "mcp>=1.2,<2",
 ]
 
 [project.scripts]
