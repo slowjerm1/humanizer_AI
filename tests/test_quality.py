@@ -26,6 +26,34 @@ def test_truncation_flagged():
     assert checks["output_completeness"]["status"] == "warn"
 
 
+def test_sentence_initial_words_are_not_treated_as_names():
+    """Rewriting a sentence opener must not look like a lost proper noun."""
+    original = "Moreover, the method works well. It is fast and reliable."
+    revised = "The method works well. It is fast and reliable."
+    report = quality_check(original, revised)
+    checks = {check["check"]: check for check in report["checks"]}
+    assert checks["named_entity_consistency"]["status"] == "pass"
+    assert report["summary"]["status"] == "pass"
+
+
+def test_lost_proper_nouns_are_still_flagged():
+    original = "We visited Leeds and York last summer."
+    revised = "We visited the cities last summer."
+    report = quality_check(original, revised)
+    checks = {check["check"]: check for check in report["checks"]}
+    assert checks["named_entity_consistency"]["status"] == "warn"
+    assert set(checks["named_entity_consistency"]["evidence"]) >= {"Leeds", "York"}
+
+
+def test_sentence_initial_multiword_names_are_kept():
+    original = "New York is a large city."
+    revised = "The city is large."
+    report = quality_check(original, revised)
+    checks = {check["check"]: check for check in report["checks"]}
+    assert checks["named_entity_consistency"]["status"] == "warn"
+    assert "New York" in checks["named_entity_consistency"]["evidence"]
+
+
 def test_comparison_similarity_and_diff():
     original = "The committee was established in 1990. It has 25 members."
     revised = "The committee was created in 1990. It has 25 members and meets annually."

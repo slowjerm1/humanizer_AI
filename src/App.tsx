@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import TrainingWorkbench from './components/TrainingWorkbench';
 import AcademicWorkspace from './components/AcademicWorkspace';
+import OperationsConsole from './components/OperationsConsole';
 import {
   Sparkles,
   CheckCircle2,
@@ -53,7 +54,8 @@ type SidebarTool =
   | 'Summarizer'
   | 'Citation Generator'
   | 'Translator'
-  | 'Academic Studio';
+  | 'Academic Studio'
+  | 'Operations';
 
 const MODES: { id: ParaphraseMode; label: string; badge?: string }[] = [
   { id: 'Standard', label: 'Standard' },
@@ -83,6 +85,19 @@ const SAMPLE_TEXTS = [
     text: 'We need to improve our current workflow to help the team work faster and reduce common problems. A good solution will provide clear benefits and allow everyone to understand the main goal.',
   },
 ];
+
+// A distinct icon per external detector so each row in the projection panel is
+// scannable at a glance (GPTZero, Turnitin, Copyleaks, and so on).
+const DETECTOR_ICONS: Record<string, typeof Zap> = {
+  gptzero: Zap,
+  originality: ScanSearch,
+  turnitin: GraduationCap,
+  copyleaks: Copy,
+  winston: BarChart2,
+  sapling: FileText,
+  zerogpt: Bot,
+  writer: Sparkles,
+};
 
 type DetectionSignal = {
   key: string;
@@ -143,6 +158,62 @@ type DetectionReport = {
     tokens: number | null;
     note: string | null;
     error: string | null;
+  } | null;
+  flags: {
+    index: number;
+    quote: string;
+    label: string;
+    score: number;
+    signals: string[];
+  }[];
+  benchmark: {
+    accuracyPercent: number;
+    falsePositiveRate: number | null;
+    falseNegativeRate: number | null;
+    dataset: string;
+    samples: number | null;
+  } | null;
+  transformer: {
+    available: boolean;
+    model: string | null;
+    score: number | null;
+    ensemble: boolean;
+    weight: number;
+    baseScore: number;
+    note: string | null;
+  } | null;
+  challenge: {
+    signal: string;
+    label: string;
+    value: number;
+    direction: string;
+    detail: string;
+    reference: {
+      observed: number;
+      human: number;
+      ai: number;
+      unit: string;
+      nearer: string;
+    } | null;
+    note: string;
+  }[];
+  detectorProjection: {
+    approach: string;
+    baseScore: number;
+    band: number;
+    range: { low: number; high: number };
+    detectors: {
+      id: string;
+      label: string;
+      family: string;
+      projected: number;
+      low: number;
+      high: number;
+      delta: number;
+      rationale: string;
+      drivers: { signal: string; value: number }[];
+    }[];
+    note: string;
   } | null;
 };
 
@@ -235,6 +306,87 @@ const mapPythonDetection = (report: any): DetectionReport => {
               : Number(report.perplexity.tokens),
           note: report.perplexity.note ? String(report.perplexity.note) : null,
           error: report.perplexity.error ? String(report.perplexity.error) : null,
+        }
+      : null,
+    flags: (report.flags || []).map((flag: any) => ({
+      index: Number(flag.index ?? 0) || 0,
+      quote: String(flag.quote || ''),
+      label: String(flag.label || 'mixed'),
+      score: Number(flag.score ?? 0) || 0,
+      signals: Array.isArray(flag.signals) ? flag.signals.map((name: any) => String(name)) : [],
+    })),
+    benchmark: report.benchmark
+      ? {
+          accuracyPercent: Number(report.benchmark.accuracy_percent ?? 0) || 0,
+          falsePositiveRate:
+            report.benchmark.false_positive_rate === null ||
+            report.benchmark.false_positive_rate === undefined
+              ? null
+              : Number(report.benchmark.false_positive_rate),
+          falseNegativeRate:
+            report.benchmark.false_negative_rate === null ||
+            report.benchmark.false_negative_rate === undefined
+              ? null
+              : Number(report.benchmark.false_negative_rate),
+          dataset: String(report.benchmark.dataset || 'internal test'),
+          samples: Number(report.benchmark.samples ?? report.benchmark.size ?? report.benchmark.n ?? 0) || null,
+        }
+      : null,
+    transformer: report.transformer
+      ? {
+          available: Boolean(report.transformer.available),
+          model: report.transformer.model ? String(report.transformer.model) : null,
+          score:
+            report.transformer.score === null || report.transformer.score === undefined
+              ? null
+              : Number(report.transformer.score),
+          ensemble: Boolean(report.transformer.ensemble),
+          weight: Number(report.transformer.weight ?? 0) || 0,
+          baseScore: Number(report.transformer.base_score ?? 0) || 0,
+          note: report.transformer.note ? String(report.transformer.note) : null,
+        }
+      : null,
+    challenge: (report.challenge || []).map((point: any) => ({
+      signal: String(point.signal || ''),
+      label: String(point.label || point.signal || ''),
+      value: Number(point.value ?? 0) || 0,
+      direction: String(point.direction || 'borderline'),
+      detail: String(point.detail || ''),
+      reference: point.reference
+        ? {
+            observed: Number(point.reference.observed ?? 0) || 0,
+            human: Number(point.reference.human ?? 0) || 0,
+            ai: Number(point.reference.ai ?? 0) || 0,
+            unit: String(point.reference.unit || ''),
+            nearer: String(point.reference.nearer || 'human'),
+          }
+        : null,
+      note: String(point.note || ''),
+    })),
+    detectorProjection: report.detector_projection
+      ? {
+          approach: String(report.detector_projection.approach || 'modeled_estimate'),
+          baseScore: Number(report.detector_projection.base_score ?? 0) || 0,
+          band: Number(report.detector_projection.band ?? 0) || 0,
+          range: {
+            low: Number(report.detector_projection.range?.low ?? 0) || 0,
+            high: Number(report.detector_projection.range?.high ?? 0) || 0,
+          },
+          detectors: (report.detector_projection.detectors || []).map((item: any) => ({
+            id: String(item.id || ''),
+            label: String(item.label || item.id || ''),
+            family: String(item.family || ''),
+            projected: Number(item.projected ?? 0) || 0,
+            low: Number(item.low ?? 0) || 0,
+            high: Number(item.high ?? 0) || 0,
+            delta: Number(item.delta ?? 0) || 0,
+            rationale: String(item.rationale || ''),
+            drivers: (item.drivers || []).map((driver: any) => ({
+              signal: String(driver.signal || ''),
+              value: Number(driver.value ?? 0) || 0,
+            })),
+          })),
+          note: String(report.detector_projection.note || ''),
         }
       : null,
   };
@@ -394,6 +546,11 @@ export default function App() {
   const [citationResult, setCitationResult] = useState('');
   const toolInputRef = useRef(toolInput);
   useEffect(() => { toolInputRef.current = toolInput; }, [toolInput]);
+  // Refs for the inline-highlight overlay in the pasted-text pane. The backdrop
+  // mirrors the textarea's text so flagged sentences can be marked in place
+  // while the textarea itself keeps focus, selection and typing behaviour.
+  const editorTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editorBackdropRef = useRef<HTMLDivElement | null>(null);
   const [sentenceRewrites, setSentenceRewrites] = useState<Record<number, { original: string; rewritten: string; loading: boolean; error?: string; applied?: boolean; previousText?: string }>>({});
   const [uiNotice, setUiNotice] = useState('');
   const [aiResult, setAiResult] = useState<DetectionReport | null>(null);
@@ -756,6 +913,7 @@ export default function App() {
     { id: 'Citation Generator', icon: <Quote className="w-4 h-4" />, label: 'Citation Generator' },
     { id: 'Translator', icon: <Languages className="w-4 h-4" />, label: 'Translator' },
     { id: 'Academic Studio', icon: <GraduationCap className="w-4 h-4" />, label: 'Academic Studio' },
+    { id: 'Operations', icon: <BarChart2 className="w-4 h-4" />, label: 'Operations' },
   ];
 
   const copyText = async (value: string) => {
@@ -1104,6 +1262,50 @@ export default function App() {
     }
   };
 
+  // Split the pasted text into plain and flagged runs so the backdrop can mark
+  // exactly the sentences the detector flagged. Sentences are matched back to
+  // their real document position (in order) so a highlight always lands on the
+  // same characters the "rewrite" action would replace. Returns null when there
+  // is nothing above the flag threshold, which keeps the textarea in plain mode.
+  type EditorSegment = { text: string; score: number | null; index: number | null };
+  const highlightSegments: EditorSegment[] | null = (() => {
+    if (!aiResult || !toolInput) return null;
+    const segments: EditorSegment[] = [];
+    let cursor = 0;
+    aiResult.sentences.forEach((sentence, index) => {
+      const needle = (sentence.text || '').trim();
+      if (!needle) return;
+      const position = toolInput.indexOf(needle, cursor);
+      if (position < 0) return;
+      if (position > cursor) segments.push({ text: toolInput.slice(cursor, position), score: null, index: null });
+      segments.push({ text: toolInput.slice(position, position + needle.length), score: sentence.aiProbability, index });
+      cursor = position + needle.length;
+    });
+    if (cursor < toolInput.length) segments.push({ text: toolInput.slice(cursor), score: null, index: null });
+    return segments.some((segment) => segment.index !== null && (segment.score ?? 0) >= 40) ? segments : null;
+  })();
+  const flaggedEditorSentences = (() => {
+    if (!highlightSegments) return [];
+    return aiResult
+      ? aiResult.sentences
+          .map((sentence, index) => ({ sentence, index }))
+          .filter(({ sentence }) => sentence.aiProbability >= 40 && toolInput.includes(sentence.text.trim()))
+      : [];
+  })();
+
+  // Keep the highlight backdrop aligned with the textarea: match its scroll
+  // position and reserve the same width taken by a vertical scrollbar so the
+  // wrap points stay identical between the two layers.
+  useEffect(() => {
+    const textarea = editorTextareaRef.current;
+    const backdrop = editorBackdropRef.current;
+    if (!textarea || !backdrop) return;
+    const gutter = textarea.offsetWidth - textarea.clientWidth;
+    backdrop.style.paddingRight = gutter > 0 ? `${gutter}px` : '0px';
+    backdrop.scrollTop = textarea.scrollTop;
+    backdrop.scrollLeft = textarea.scrollLeft;
+  }, [toolInput, aiResult, highlightSegments]);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F9FA] text-[#222222]">
       {/* Top Navbar */}
@@ -1238,17 +1440,86 @@ export default function App() {
                     </div>
                   </div>
 
-                  <textarea
-                    value={toolInput}
-                    onChange={(e) => {
-                      setToolInput(e.target.value);
-                      setAiResult(null);
-                      setLastRewriteDelta(null);
-                      setSentenceRewrites({});
-                    }}
-                    placeholder="Add at least 40 words to detect AI content..."
-                    className="w-full flex-1 min-h-[300px] resize-none border-0 focus:outline-none text-[15px] leading-relaxed text-[#1F2937] placeholder:text-[#9CA3AF]"
-                  />
+                  <div className="relative flex-1 min-h-[300px]">
+                    {highlightSegments && (
+                      <div
+                        ref={editorBackdropRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#1F2937]"
+                      >
+                        {highlightSegments.map((segment, segmentIndex) =>
+                          segment.index === null ? (
+                            <span key={segmentIndex}>{segment.text}</span>
+                          ) : (
+                            <mark
+                              key={segmentIndex}
+                              title={`Sentence ${segment.index + 1} · ${(segment.score ?? 0).toFixed(0)}% AI-like`}
+                              className={`rounded px-0.5 ${
+                                (segment.score ?? 0) >= 60
+                                  ? 'bg-[#FECACA] text-[#7F1D1D]'
+                                  : 'bg-[#FDE68A] text-[#7C2D12]'
+                              }`}
+                            >
+                              {segment.text}
+                            </mark>
+                          )
+                        )}
+                      </div>
+                    )}
+                    <textarea
+                      ref={editorTextareaRef}
+                      value={toolInput}
+                      onChange={(e) => {
+                        setToolInput(e.target.value);
+                        setAiResult(null);
+                        setLastRewriteDelta(null);
+                        setSentenceRewrites({});
+                      }}
+                      onScroll={() => {
+                        if (editorBackdropRef.current && editorTextareaRef.current) {
+                          editorBackdropRef.current.scrollTop = editorTextareaRef.current.scrollTop;
+                          editorBackdropRef.current.scrollLeft = editorTextareaRef.current.scrollLeft;
+                        }
+                      }}
+                      placeholder="Add at least 40 words to detect AI content..."
+                      className={`relative w-full h-full min-h-[300px] resize-none border-0 focus:outline-none bg-transparent text-[15px] leading-relaxed caret-[#1F2937] placeholder:text-[#9CA3AF] ${
+                        highlightSegments ? 'text-transparent' : 'text-[#1F2937]'
+                      }`}
+                    />
+                  </div>
+
+                  {highlightSegments && flaggedEditorSentences.length > 0 && (
+                    <div className="mt-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#92400E]">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        {flaggedEditorSentences.length} AI-flagged section
+                        {flaggedEditorSentences.length > 1 ? 's' : ''} highlighted in your text
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#92400E]/80">
+                        Rewrite only these highlighted sentences — the rest of your text is left untouched and meaning is
+                        preserved.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {flaggedEditorSentences.map(({ sentence, index }) => {
+                          const rewrite = sentenceRewrites[index];
+                          return (
+                            <button
+                              key={index}
+                              onClick={() => void paraphraseDetectedSentence(sentence, index)}
+                              disabled={toolLoading || rewrite?.loading}
+                              title={sentence.text}
+                              className="inline-flex items-center gap-1 rounded-full bg-[#0F3C65] text-white px-3 py-1.5 text-[10px] font-semibold disabled:opacity-50 transition hover:bg-[#0B2E4E]"
+                            >
+                              <Wand2 className="w-3 h-3" />
+                              {rewrite?.loading
+                                ? `Rewriting S${index + 1}…`
+                                : `Rewrite S${index + 1} (${sentence.aiProbability.toFixed(0)}%)`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Bottom Floating Action Pill: Rewrite | Detect AI */}
                   <div className="pt-4 flex items-center justify-center relative">
@@ -1480,6 +1751,69 @@ export default function App() {
                                   detector to replace this with measured accuracy.
                                 </p>
                               )}
+                              {aiResult.benchmark && (
+                                <div className="rounded-lg border border-[#E5E7EB] bg-white p-2">
+                                  <div className="mb-1 flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                                      Measured accuracy
+                                    </span>
+                                    <span className="shrink-0 text-[9px] text-[#9CA3AF]">
+                                      {aiResult.benchmark.dataset}
+                                      {aiResult.benchmark.samples ? ` · ${aiResult.benchmark.samples} samples` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-4 text-[10px] text-[#374151]">
+                                    <span>
+                                      <strong className="text-base text-[#0F3C65]">
+                                        {aiResult.benchmark.accuracyPercent.toFixed(1)}%
+                                      </strong>{' '}
+                                      accuracy
+                                    </span>
+                                    <span>
+                                      <strong className="text-base text-[#0F3C65]">
+                                        {aiResult.benchmark.falsePositiveRate != null
+                                          ? `${(aiResult.benchmark.falsePositiveRate * 100).toFixed(1)}%`
+                                          : 'n/a'}
+                                      </strong>{' '}
+                                      false positives
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-[9px] text-[#9CA3AF]">
+                                    Measured in internal testing, not a third-party certification.
+                                  </p>
+                                </div>
+                              )}
+                              {aiResult.transformer && (
+                                <div className="rounded-lg border border-[#E5E7EB] bg-white p-2">
+                                  <div className="mb-1 flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                                      Transformer signal
+                                    </span>
+                                    <span className="shrink-0 text-[9px] text-[#9CA3AF]">
+                                      {aiResult.transformer.ensemble
+                                        ? `ensembled · weight ${aiResult.transformer.weight}`
+                                        : 'not ensembled'}
+                                    </span>
+                                  </div>
+                                  {aiResult.transformer.score != null ? (
+                                    <div className="flex items-center gap-4 text-[10px] text-[#374151]">
+                                      <span>
+                                        <strong className="text-base text-[#0F3C65]">
+                                          {aiResult.transformer.score.toFixed(1)}%
+                                        </strong>{' '}
+                                        AI-like
+                                      </span>
+                                      <span className="truncate text-[9px] text-[#9CA3AF]">
+                                        {aiResult.transformer.model}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <p className="text-[10px] leading-relaxed text-[#9CA3AF]">
+                                      {aiResult.transformer.note || 'Transformer signal unavailable.'}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
                               {aiResult.externalChecks.length > 0 ? (
                                 <div className="rounded-lg border border-[#E5E7EB] bg-white p-2">
                                   <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
@@ -1554,6 +1888,48 @@ export default function App() {
                               )}
                             </div>
                           </div>
+                          {aiResult.detectorProjection && aiResult.detectorProjection.detectors.length > 0 && (
+                            <div className="rounded-xl border border-[#E5E7EB] p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-[#0F3C65]">
+                                  How 8 other detectors would likely score this
+                                </span>
+                                <span className="shrink-0 rounded-full bg-[#FFF2BA] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#8A6D1D]">
+                                  Modelled
+                                </span>
+                              </div>
+                              <div className="space-y-1.5">
+                                {aiResult.detectorProjection.detectors.map((detector) => {
+                                  const tone =
+                                    detector.projected >= 70
+                                      ? 'text-[#B91C1C]'
+                                      : detector.projected >= 45
+                                        ? 'text-[#B45309]'
+                                        : 'text-[#15803D]';
+                                  const DetectorIcon = DETECTOR_ICONS[detector.id] ?? ScanSearch;
+                                  return (
+                                    <div key={detector.id} className="flex items-center justify-between gap-2 text-[10px]">
+                                      <div className="flex min-w-0 items-center gap-1.5">
+                                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#F3F4F6] text-[#0F3C65]">
+                                          <DetectorIcon className="h-3 w-3" />
+                                        </span>
+                                        <div className="min-w-0">
+                                          <div className="truncate text-[#374151]">{detector.label}</div>
+                                          <div className="truncate text-[9px] text-[#9CA3AF]">{detector.family}</div>
+                                        </div>
+                                      </div>
+                                      <span className={`shrink-0 font-semibold ${tone}`}>
+                                        {detector.projected.toFixed(0)}%
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <p className="mt-2 text-[10px] leading-relaxed text-[#9CA3AF]">
+                                {aiResult.detectorProjection.note}
+                              </p>
+                            </div>
+                          )}
                         </div>
                       )}
                       {aiResult && detectorTab === 'details' && (
@@ -1658,6 +2034,64 @@ export default function App() {
                                   </span>
                                 ))}
                               </div>
+                            </div>
+                          )}
+
+                          {aiResult.flags.length > 0 && (
+                            <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-2.5">
+                              <div className="mb-1.5 text-[11px] font-bold text-[#991B1B]">
+                                Flagged passages (each names its signal)
+                              </div>
+                              <ul className="space-y-2">
+                                {aiResult.flags.map((flag) => (
+                                  <li key={flag.index}>
+                                    <p className="text-[11px] italic leading-relaxed text-[#374151]">
+                                      &ldquo;{flag.quote}&rdquo;
+                                    </p>
+                                    <p className="mt-0.5 text-[10px] text-[#6B7280]">
+                                      <span className="font-semibold uppercase text-[#B91C1C]">{flag.label}</span>
+                                      {' · score '}
+                                      {flag.score.toFixed(0)}
+                                      {flag.signals.length > 0
+                                        ? ` · signal: ${flag.signals.join(', ')}`
+                                        : ' · no single dominant signal'}
+                                    </p>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {aiResult.challenge.length > 0 && (
+                            <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] p-2.5">
+                              <div className="mb-1.5 text-[11px] font-bold text-[#0F3C65]">
+                                Challenge a false positive
+                              </div>
+                              <div className="space-y-2">
+                                {aiResult.challenge.map((point) => (
+                                  <div key={point.signal}>
+                                    <div className="flex items-center justify-between text-[11px]">
+                                      <span className="text-[#374151]">{point.label}</span>
+                                      <span
+                                        className={`font-semibold ${
+                                          point.direction === 'ai'
+                                            ? 'text-[#B91C1C]'
+                                            : point.direction === 'human'
+                                              ? 'text-[#15803D]'
+                                              : 'text-[#B45309]'
+                                        }`}
+                                      >
+                                        {Math.round(point.value * 100)}%
+                                      </span>
+                                    </div>
+                                    <p className="mt-0.5 text-[10px] leading-relaxed text-[#6B7280]">{point.note}</p>
+                                  </div>
+                                ))}
+                              </div>
+                              <p className="mt-1.5 text-[10px] italic text-[#9CA3AF]">
+                                Each note compares your own figure for that signal with typical human and AI
+                                writing. Edit the passage to change the named signal.
+                              </p>
                             </div>
                           )}
 
@@ -1994,6 +2428,8 @@ export default function App() {
             </div>
           ) : activeTool === 'Academic Studio' ? (
             <AcademicWorkspace />
+          ) : activeTool === 'Operations' ? (
+            <OperationsConsole />
           ) : activeTool !== 'Paraphraser' ? (
             <div className="max-w-3xl mx-auto mt-10 bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center shadow-sm">
               <div className="w-12 h-12 rounded-full bg-[#FFF2BA] text-[#0F3C65] flex items-center justify-center mx-auto mb-4">

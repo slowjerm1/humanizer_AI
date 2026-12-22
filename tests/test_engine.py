@@ -1,4 +1,5 @@
 from ai_engine.config import Tone, WritingConfig, WritingLevel, WritingMode
+from ai_engine.transforms import preserve_inflection
 
 
 def test_ai_ism_replacement(engine):
@@ -72,3 +73,44 @@ def test_paraphrase_mode_changes_text(engine):
     text = "The committee was established in 1990 and comprises numerous members. The region was developed rapidly."
     result = engine.process(text, WritingConfig(mode=WritingMode.PARAPHRASE, language="american_english"))
     assert result.text != text
+
+
+def test_inflection_doubles_monosyllable_stems():
+    assert preserve_inflection("nagging", "nag") == "nagging"
+    assert preserve_inflection("stopping", "stop") == "stopping"
+    assert preserve_inflection("planned", "plan") == "planned"
+    assert preserve_inflection("plans", "plan") == "plans"
+
+
+def test_inflection_leaves_multisyllable_stems_alone():
+    # The doubling depends on stress, which spelling does not reveal, so a
+    # longer stem must never be doubled ("offerring", "visitting").
+    assert preserve_inflection("offering", "offer") == "offering"
+    assert preserve_inflection("visiting", "visit") == "visiting"
+    assert preserve_inflection("heating", "heat") == "heating"
+
+
+def test_rewrite_does_not_corrupt_inflected_words(engine):
+    text = "My brother would not stop nagging me about it, so I started running last March."
+    result = engine.process(
+        text, WritingConfig(mode=WritingMode.HUMAN_WRITTEN, language="american_english")
+    )
+    assert "nagging" in result.text
+    assert "naging" not in result.text
+
+
+def test_rewrite_keeps_the_meaning_of_verbs_and_nouns(engine):
+    """WordNet synonymy must not swap a clause's core for a wrong-sense synonym.
+
+    "reduce the risk" must not become "trim the risk", nor "a holistic
+    approach" become "a holistic attack".
+    """
+    text = (
+        "It is important to note that physical activity can significantly reduce the "
+        "risk of chronic disease. In conclusion, a holistic approach is essential."
+    )
+    result = engine.process(
+        text, WritingConfig(mode=WritingMode.HUMAN_WRITTEN, language="american_english")
+    )
+    assert "reduce the risk" in result.text
+    assert "holistic approach" in result.text

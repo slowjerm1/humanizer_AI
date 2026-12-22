@@ -29,11 +29,12 @@ DEFAULT_CALIBRATION_NAME = "calibration.json"
 
 
 def _calibration_path(directory: Path | None = None) -> Path:
-    base = Path(
-        directory
-        or os.environ.get("HUMANISEAI_MODEL_DIR", "models")
-    )
-    return base / "detection_models" / DEFAULT_CALIBRATION_NAME
+    """Resolve the calibration file, tolerating either the model dir or the
+    detector dir being passed in (callers have used both)."""
+    base = Path(directory or os.environ.get("HUMANISEAI_MODEL_DIR", "models"))
+    if base.name != "detection_models":
+        base = base / "detection_models"
+    return base / DEFAULT_CALIBRATION_NAME
 
 
 @dataclass
@@ -167,7 +168,7 @@ def fit_calibration(
     raw = [_clamp(score / 100.0) for score in (s for s, _ in rows)]
     cal = [platt(score) for score, _ in rows]
     threshold = 0.5
-    correct = sum(1 for p, label in zip(cal, labels) if (p >= threshold) == bool(label))
+    correct = sum(1 for p, label in zip(cal, labels, strict=False) if (p >= threshold) == bool(label))
     metrics = {
         "roc_auc": round(float(roc_auc_score(labels, cal)), 4),
         "brier_raw": round(float(brier_score_loss(labels, raw)), 4),
@@ -219,3 +220,41 @@ def fit_from_csv(
             elif label in {"0", "human", "human-written", "human_written"}:
                 pairs.append((float(score_fn(text)), 0))
     return fit_calibration(pairs, output_dir=output_dir, seed=seed)
+
+
+def platt_coefficients(scores: list[float], labels: list[int]) -> tuple[float, float]:
+    """Fit the logistic ``score -> P(AI)`` map used by ``Calibration.probability``."""
+    from sklearn.linear_model import LogisticRegression
+
+    model = LogisticRegression(max_iter=2000)
+    model.fit([[float(score)] for score in scores], [int(label) for label in labels])
+    return float(model.coef_[0][0]), float(model.intercept_[0])
+
+
+def write_calibration(
+    low: float,
+    high: float,
+    *,
+    scores: list[float] | None = None,
+    labels: list[int] | None = None,
+    metrics: dict | None = None,
+    output_dir: Path | None = None,
+) -> dict:
+    """Persist an explicit score band (the human/mixed/ai cut-offs) plus its Platt curve.
+
+    The band is written directly rather than derived from percentiles so the
+    three-way split matches the cut-offs fitted on the validation sample. It is
+    written beside ``model.joblib`` in ``output_dir`` (the detector directory),
+    which is exactly where :func:`load_calibration` reads it from.
+    """
+    if scores and labels:
+        coef, intercept = platt_coefficients(scores, labels)
+    else:
+        coef, intercept = 0.0, 0.0
+    calibration = Calibration(
+        low=float(low), high=float(high), coef=coef, intercept=intercept, metrics=dict(metrics or {})
+    )
+    path = _calibration_path(output_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(calibration.to_dict(), indent=2), encoding="utf-8")
+    return {"calibrated": True, "path": str(path), **calibration.to_dict()}

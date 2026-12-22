@@ -17,6 +17,9 @@ CITATION_RE = re.compile(
 NUMBER_RE = re.compile(r"(?<![\w])[-+]?\d+(?:[.,]\d+)*%?(?![\w])")
 ACRONYM_RE = re.compile(r"\b[A-Z][A-Z0-9]{1,}\b")
 PROPER_RE = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b")
+# True when the text immediately before a token ended a sentence (or started
+# the document), allowing for intervening quotes or brackets.
+_SENTENCE_TAIL_RE = re.compile(r"(?:\A|[.!?:;]\s+|\n\s*)[\"'(]*\s*\Z")
 HEADING_RE = re.compile(r"^\s*#{1,6}\s+|^\s*\d+(?:\.\d+)*\s+[A-Z]", re.MULTILINE)
 LIST_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+", re.MULTILINE)
 
@@ -37,6 +40,22 @@ def _ngram_repetition(tokens: list[str], n: int = 3) -> float:
     counts = Counter(ngrams)
     repeated = sum(count - 1 for count in counts.values() if count > 1)
     return repeated / len(ngrams)
+
+
+def _named_entities(text: str) -> set[str]:
+    """Capitalised tokens that plausibly name something.
+
+    A single capitalised word that opens a sentence is a typographic artefact
+    ("Moreover", "It", "Three"), not evidence of a name, so it is ignored.
+    Multi-word capitalised sequences ("New York") are kept wherever they appear,
+    since they are almost always genuine names.
+    """
+    entities: set[str] = set()
+    for match in PROPER_RE.finditer(text):
+        token = match.group()
+        if " " in token or not _SENTENCE_TAIL_RE.search(text[: match.start()]):
+            entities.add(token)
+    return entities
 
 
 def _check(name: str, passed: bool, message: str, evidence: list[str] | None = None, severity: str = "warning") -> dict:
@@ -83,8 +102,8 @@ def quality_check(original: str, revised: str) -> dict:
         )
     )
 
-    original_entities = set(PROPER_RE.findall(original))
-    revised_entities = set(PROPER_RE.findall(revised))
+    original_entities = _named_entities(original)
+    revised_entities = _named_entities(revised)
     missing_entities = sorted(original_entities - revised_entities)
     checks.append(
         _check(

@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/academicworkspace.tsx","./src/components/trainingworkbench.tsx","./src/utils/paraphraser.ts","./src/utils/references.ts"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/academicworkspace.tsx","./src/components/operationsconsole.tsx","./src/components/trainingworkbench.tsx","./src/utils/paraphraser.ts","./src/utils/references.ts"],"version":"5.9.3"}

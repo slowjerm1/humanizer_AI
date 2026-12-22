@@ -59,6 +59,42 @@ class WriteRequest(BaseModel):
         )
 
 
+class UndetectableRequest(BaseModel):
+    """Rewrite text until the local detector scores it as human, within a budget.
+
+    Each attempt rewrites with the deterministic engine and is re-scored by the
+    detection engine; the rewrite profile escalates (higher intensity, simpler
+    register, shorter sentences, new seed) until the target AI probability is
+    reached, the text stops changing, or the attempt budget runs out. Candidates
+    that fail the quality or meaning-preservation gate are never adopted, so the
+    result stays accurate even when the score cannot be driven lower.
+    """
+
+    text: str = Field(..., min_length=1, max_length=400_000)
+    target_ai_probability: float = Field(default=25.0, ge=0.0, le=100.0)
+    max_attempts: int = Field(default=6, ge=1, le=10)
+    mode: WritingMode = WritingMode.HUMAN_WRITTEN
+    language: LanguageConvention = LanguageConvention.BRITISH_ENGLISH
+    preserve_meaning: bool = True
+    preserve_citations: bool = True
+    preserve_structure: bool = True
+    preserve_technical_terms: bool = True
+    seed: int = 42
+    rewrite_level: RewriteLevel = RewriteLevel.BALANCED
+
+    def to_config(self) -> WritingConfig:
+        return WritingConfig(
+            mode=self.mode,
+            language=self.language,
+            preserve_meaning=self.preserve_meaning,
+            preserve_citations=self.preserve_citations,
+            preserve_structure=self.preserve_structure,
+            preserve_technical_terms=self.preserve_technical_terms,
+            seed=self.seed,
+            rewrite_level=self.rewrite_level,
+        )
+
+
 class DetectRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1_000_000)
     include_sentences: bool = True
@@ -130,6 +166,21 @@ class DetectionFeedbackRequest(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class AcceptedPairRequest(BaseModel):
+    """An accepted (AI draft -> human rewrite) pair used to improve the humanizer.
+
+    Recording a pair feeds the learned lexicon merged into later best-of-N
+    rewrites and builds the on-disk corpus that LoRA fine-tuning consumes.
+    """
+
+    ai_text: str = Field(..., min_length=1, max_length=400_000)
+    human_text: str = Field(..., min_length=1, max_length=400_000)
+    mode: WritingMode = WritingMode.HUMAN_WRITTEN
+    ai_probability_before: float | None = Field(default=None, ge=0.0, le=100.0)
+    ai_probability_after: float | None = Field(default=None, ge=0.0, le=100.0)
+    note: str = Field(default="", max_length=500)
+
+
 class CoachRequest(BaseModel):
     """Rewrite-and-verify request: iteratively audit and improve the output."""
 
@@ -182,3 +233,52 @@ class QuotesRequest(BaseModel):
 class CloudProviderTestRequest(BaseModel):
     provider: str = Field(..., max_length=40)
     model: str | None = Field(default=None, max_length=120)
+
+
+class PromptVersionRequest(BaseModel):
+    """A new version of a stored prompt template."""
+
+    content: str = Field(..., min_length=1, max_length=20_000)
+    notes: str = Field(default="", max_length=500)
+
+
+class ActivateVersionRequest(BaseModel):
+    version: int = Field(..., ge=1)
+
+
+class RegisterModelRequest(BaseModel):
+    """Record a served artifact version in the model registry."""
+
+    name: str = Field(..., min_length=1, max_length=120)
+    version: str = Field(..., min_length=1, max_length=60)
+    kind: str = Field(..., min_length=1, max_length=60)
+    path: str | None = Field(default=None, max_length=1_000)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    notes: str = Field(default="", max_length=500)
+    stage: str = Field(default="staging", max_length=40)
+    artifact_hash: str | None = Field(default=None, max_length=128)
+    activate: bool = False
+
+
+class ModelMetricsRequest(BaseModel):
+    metrics: dict[str, Any] = Field(default_factory=dict)
+
+
+class BatchWriteRequest(BaseModel):
+    """A batch of rewrite requests run as one background job."""
+
+    items: list[WriteRequest] = Field(..., min_length=1, max_length=50)
+
+
+class RetrievalSearchRequest(BaseModel):
+    """Hybrid search over the indexed document library."""
+
+    query: str = Field(..., min_length=1, max_length=2_000)
+    limit: int = Field(default=8, ge=1, le=50)
+    document_ids: list[str] | None = Field(default=None, max_length=200)
+
+
+class IndexRequest(BaseModel):
+    """Index a single document (omit the id to rebuild the whole library)."""
+
+    document_id: str | None = Field(default=None, max_length=64)

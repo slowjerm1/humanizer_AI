@@ -8,27 +8,35 @@ adapter or detector can be managed without changing the API.
 from __future__ import annotations
 
 import csv
-import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ai_engine.adapters.cloud import CLOUD_PROVIDERS, CloudAdapter, provider_catalogue, test_provider
+from ai_engine.adapters.cloud import (
+    CLOUD_PROVIDERS,
+    CloudAdapter,
+    provider_catalogue,
+    test_provider,
+)
 from ai_engine.adapters.crew import CrewAdapter
-from ai_engine.adapters.ollama import OllamaAdapter, ollama_available
+from ai_engine.adapters.ollama import OllamaAdapter
+from ai_engine.adversarial import LearnedLexicon
 from ai_engine.engine import WritingEngine, build_engine
 from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
 from backend.app.database import db
-from backend.app.services import cache_service
+from backend.app.services import cache_service, history_service
 from detection_engine.attribution_model import (
     load_attribution_model,
     train_attribution_from_csv,
 )
+from detection_engine.benchmark import benchmark_summary
+from detection_engine.benchmark import load_benchmark as detection_benchmark
 from detection_engine.calibration import fit_from_csv as fit_calibration_from_csv
 from detection_engine.calibration import load_calibration
 from detection_engine.classifier import load_trained_detector, train_from_csv
 from detection_engine.providers import detector_catalogue
 from detection_engine.service import DetectionService
+from detection_engine.transformer_detector import status as transformer_status
 from document_processing.ocr import ocr_status
 
 _engine: WritingEngine | None = None
@@ -212,6 +220,59 @@ def train_from_feedback() -> dict:
     return {"trained": True, "examples": rows, "metadata": metadata}
 
 
+def record_accepted_pair(
+    *,
+    ai_text: str,
+    human_text: str,
+    mode: str,
+    ai_probability_before: float | None = None,
+    ai_probability_after: float | None = None,
+    note: str = "",
+) -> dict:
+    """Store an accepted (AI draft -> human rewrite) pair and learn from it.
+
+    The pair is persisted for LoRA fine-tuning and also fed to the learned
+    lexicon, so later best-of-N rewrites reuse the consistent substitutions the
+    user accepted. All learning is local and offline.
+    """
+    pair_id = history_service.save_accepted_pair(
+        ai_text=ai_text,
+        human_text=human_text,
+        mode=mode,
+        ai_probability_before=ai_probability_before,
+        ai_probability_after=ai_probability_after,
+        note=note,
+    )
+    lexicon = LearnedLexicon(settings.storage_dir)
+    learned = lexicon.observe([(ai_text, human_text)])
+    return {
+        "saved": True,
+        "id": pair_id,
+        "learned_substitutions": len(learned),
+        "lexicon": lexicon.summary(),
+        "stats": history_service.accepted_pair_stats(),
+    }
+
+
+def accepted_pairs_overview(limit: int = 50, offset: int = 0) -> dict:
+    """Stored accepted pairs plus the lexicon learned from them."""
+    lexicon = LearnedLexicon(settings.storage_dir)
+    return {
+        "stats": history_service.accepted_pair_stats(),
+        "pairs": history_service.list_accepted_pairs(limit=limit, offset=offset),
+        "lexicon": lexicon.summary(),
+        "lora": {
+            "adapter_dir": str(settings.model_dir / "writing_adapters" / "lora_humanizer"),
+            "script": "training/scripts/train_lora_writer.py",
+            "min_pairs": 8,
+            "note": (
+                "Fine-tune a LoRA adapter on the accepted pairs with "
+                "python training/scripts/train_lora_writer.py (needs the 'train' extra)."
+            ),
+        },
+    }
+
+
 def get_detector() -> DetectionService:
     global _detector
     if _detector is None:
@@ -262,6 +323,7 @@ def detector_overview() -> dict:
             "metrics": (attribution.metadata.get("metrics") if attribution else None),
         },
         "benchmark": load_benchmark(),
+        "transformer_detector": transformer_status(settings.model_dir / "detection_models" / "transformer"),
         "external_detectors": detector_catalogue(),
         "quality_extras": quality_extras_status(),
     }
@@ -321,13 +383,12 @@ def benchmark_path() -> Path:
 
 def load_benchmark() -> dict | None:
     """Read the last measured benchmark (written by training/scripts/evaluate_detector)."""
-    path = benchmark_path()
-    if not path.exists():
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    return benchmark_summary(settings.model_dir)
+
+
+def load_benchmark_raw() -> dict | None:
+    """The stored benchmark without derived rates."""
+    return detection_benchmark(settings.model_dir)
 
 
 def reload_models() -> None:
@@ -429,6 +490,7 @@ def model_status() -> dict:
                 ),
             },
             "external_detectors": detector_catalogue(),
+            "transformer_detector": transformer_status(detection_dir / "transformer"),
             "benchmark": load_benchmark(),
         },
         "quality_extras": quality_extras_status(),

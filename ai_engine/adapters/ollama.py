@@ -123,9 +123,14 @@ MODE_INSTRUCTIONS = {
 
 def _build_prompt(text: str, config: WritingConfig) -> str:
     mode = config.mode
-    instruction = MODE_INSTRUCTIONS.get(
-        mode,
-        "Rewrite the text to improve clarity and naturalness while preserving meaning.",
+    # The prompt registry (backend.app.services.prompt_service) is the source of
+    # truth when it has been wired in; the compiled instruction is the fallback.
+    instruction = (
+        config.extra.get("prompt_instruction")
+        or MODE_INSTRUCTIONS.get(
+            mode,
+            "Rewrite the text to improve clarity and naturalness while preserving meaning.",
+        )
     )
     if config.custom_instructions:
         instruction += f" Additional style guidance: {config.custom_instructions.strip()}"

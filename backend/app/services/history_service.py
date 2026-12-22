@@ -116,6 +116,51 @@ def save_quality_report(report: dict, session_id: str | None = None) -> str:
     )
 
 
+def save_accepted_pair(
+    *,
+    ai_text: str,
+    human_text: str,
+    mode: str,
+    ai_probability_before: float | None = None,
+    ai_probability_after: float | None = None,
+    note: str = "",
+) -> str:
+    """Persist an accepted (AI draft -> human rewrite) pair for later training."""
+    return db.insert(
+        "accepted_pairs",
+        {
+            "id": db.new_id("ap_"),
+            "mode": mode,
+            "ai_text": ai_text,
+            "human_text": human_text,
+            "ai_probability_before": ai_probability_before,
+            "ai_probability_after": ai_probability_after,
+            "note": note,
+            "created_at": db.utcnow(),
+        },
+    )
+
+
+def accepted_pair_stats() -> dict:
+    """Count stored accepted pairs, overall and per mode."""
+    rows = db.fetch_all(
+        "SELECT mode, COUNT(*) AS count FROM accepted_pairs GROUP BY mode"
+    )
+    by_mode = {row["mode"]: int(row["count"]) for row in rows}
+    return {"total": sum(by_mode.values()), "by_mode": by_mode}
+
+
+def list_accepted_pairs(limit: int = 50, offset: int = 0) -> list[dict]:
+    limit = max(1, min(500, limit))
+    rows = db.fetch_all(
+        "SELECT id, mode, ai_probability_before, ai_probability_after, created_at, "
+        "substr(ai_text, 1, 240) AS ai_excerpt, substr(human_text, 1, 240) AS human_excerpt "
+        "FROM accepted_pairs ORDER BY created_at DESC LIMIT ? OFFSET ?",
+        (limit, offset),
+    )
+    return rows
+
+
 def get_detection_by_report_id(report_id: str) -> dict | None:
     row = db.fetch_one("SELECT * FROM detection_sessions WHERE report_id = ?", (report_id,))
     if not row:

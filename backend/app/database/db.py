@@ -83,8 +83,36 @@ def close_connections() -> None:
     _local.connections = {}
 
 
+# Columns added after the first release. `CREATE TABLE IF NOT EXISTS` leaves an
+# existing table untouched, so an upgrade needs an explicit ALTER for each one.
+_ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "model_versions": {
+        "stage": "TEXT NOT NULL DEFAULT 'production'",
+        "is_active": "INTEGER NOT NULL DEFAULT 0",
+        "artifact_hash": "TEXT",
+        "notes": "TEXT NOT NULL DEFAULT ''",
+    },
+}
+
+
+def _ensure_columns(connection: sqlite3.Connection) -> None:
+    """Add any columns missing from an existing table (idempotent migration)."""
+    for table, columns in _ADDED_COLUMNS.items():
+        existing = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+        if not existing:
+            continue  # the table does not exist yet; schema.sql creates it whole
+        for name, ddl in columns.items():
+            if name not in existing:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+
+
 def init_db(path: Path | None = None) -> None:
     with connect(path) as connection:
+        # Patch existing tables *before* the schema script runs: schema.sql ends
+        # with ``CREATE INDEX ... ON <table>(<new column>)`` statements, and an
+        # index on a column that an older table is still missing makes the whole
+        # script fail. On a fresh database there is nothing to patch.
+        _ensure_columns(connection)
         connection.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
         connection.commit()
         connection.execute("PRAGMA optimize")

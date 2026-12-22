@@ -241,11 +241,40 @@ def uncertainty(
     }
 
 
-def score_sentence(sentence: str) -> dict[str, float | str]:
+# Named sentence-level drivers. Each entry is (key, label, value_fn, weight).
+# ``value_fn`` maps the compact sentence features to a 0..1 AI-leaning value.
+_SENTENCE_DRIVERS = (
+    ("formulaic_phrase", "Formulaic AI phrasing", lambda f: clamp(f["ai_phrase_hits"] / 1.0), 1.5),
+    ("long_sentence", "Long sentence (20+ words)", lambda f: clamp((f["word_count"] - 20) / 15), 0.8),
+    ("long_words", "High proportion of long words", lambda f: clamp((f["long_word_ratio"] - 0.15) / 0.25), 0.7),
+    ("ai_starter", "AI-typical sentence opening", lambda f: f["starts_with_ai"], 0.6),
+    ("low_function_words", "Low function-word ratio", lambda f: clamp((0.40 - f["function_word_ratio"]) / 0.10), 0.6),
+    ("nominalisation", "Nominalisation", lambda f: clamp((f["nominalization_ratio"] - 0.05) / 0.15), 0.5),
+    ("hedging", "Hedging and qualification", lambda f: clamp(f["hedging_density"] / 3.0), 0.4),
+)
+
+
+def sentence_drivers(sentence: str) -> list[dict[str, object]]:
+    """Named AI-leaning signals behind a single sentence, strongest first.
+
+    This is what lets a flag *name its signal* rather than only quoting the
+    sentence: only drivers above the 0.5 boundary are reported.
+    """
+    features = sentence_feature_dict(sentence)
+    drivers = [
+        {"key": key, "label": label, "value": round(value_fn(features), 3)}
+        for key, label, value_fn, _weight in _SENTENCE_DRIVERS
+        if value_fn(features) >= 0.5
+    ]
+    drivers.sort(key=lambda item: item["value"], reverse=True)
+    return drivers
+
+
+def score_sentence(sentence: str) -> dict[str, object]:
     features = sentence_feature_dict(sentence)
     word_count = features["word_count"]
     if word_count < 3:
-        return {"score": 15.0, "label": "human", **features}
+        return {"score": 15.0, "label": "human", "signals": [], **features}
     signals = [
         (clamp((word_count - 20) / 15), 0.8),
         (clamp((features["long_word_ratio"] - 0.15) / 0.25), 0.7),
@@ -261,7 +290,96 @@ def score_sentence(sentence: str) -> dict[str, float | str]:
     score = 100.0 * sum(value * weight for value, weight in signals) / total_weight
     score = clamp(score, 0.0, 100.0)
     label = "ai" if score >= 65 else "mixed" if score >= 40 else "human"
-    return {"score": round(score, 1), "label": label, **features}
+    return {
+        "score": round(score, 1),
+        "label": label,
+        "signals": sentence_drivers(sentence),
+        **features,
+    }
+
+
+# Documented reference points for the four signals with published AI/human
+# averages (the same constants the scorer is anchored on). Used by the
+# "challenge this flag" comparison so a user can see *their* figure next to the
+# typical human and AI values - no ranges are invented beyond these references.
+SIGNAL_REFERENCE: dict[str, dict[str, object]] = {
+    "avg_sentence_length": {
+        "feature": "avg_sentence_length",
+        "unit": "words",
+        "decimals": 1,
+        "human": HUMAN_REFERENCES["avg_sentence_length"],
+        "ai": AI_REFERENCES["avg_sentence_length"],
+    },
+    "function_word_ratio": {
+        "feature": "function_word_ratio",
+        "unit": "ratio",
+        "decimals": 3,
+        "human": HUMAN_REFERENCES["function_word_ratio"],
+        "ai": AI_REFERENCES["function_word_ratio"],
+    },
+    "mean_word_length": {
+        "feature": "mean_word_length",
+        "unit": "characters",
+        "decimals": 2,
+        "human": HUMAN_REFERENCES["mean_word_length"],
+        "ai": AI_REFERENCES["mean_word_length"],
+    },
+    "trigram_repetition": {
+        "feature": "trigram_repetition",
+        "unit": "repetition rate",
+        "decimals": 3,
+        "human": HUMAN_REFERENCES["trigram_repetition"],
+        "ai": AI_REFERENCES["trigram_repetition"],
+    },
+}
+
+
+def challenge_points(
+    features: FeatureSet, signals: list[Signal], limit: int = 6
+) -> list[dict[str, object]]:
+    """Per-signal comparison of *this* text against typical human/AI figures.
+
+    For the four signals with published references it names the figure, the
+    human reference and the AI reference and says which side the text falls on.
+    For the remaining signals it reports the observed value and the engine's
+    reason, and states plainly that no published mean is available - it never
+    fabricates a reference range.
+    """
+    ranked = sorted(signals, key=lambda signal: signal.contribution, reverse=True)
+    points: list[dict[str, object]] = []
+    for signal in ranked[:limit]:
+        reference = SIGNAL_REFERENCE.get(signal.key)
+        entry: dict[str, object] = {
+            "signal": signal.key,
+            "label": signal.label,
+            "value": round(signal.value, 3),
+            "direction": "ai" if signal.value >= 0.55 else "human" if signal.value <= 0.35 else "borderline",
+            "detail": signal.detail,
+            "reference": None,
+            "note": signal.detail,
+        }
+        if reference:
+            observed = getattr(features, str(reference["feature"]))
+            decimals = int(reference["decimals"])
+            human = float(reference["human"])
+            ai = float(reference["ai"])
+            # Which reference the observed value sits nearer to.
+            nearer = "ai" if abs(observed - ai) <= abs(observed - human) else "human"
+            entry["reference"] = {
+                "observed": round(float(observed), decimals),
+                "human": human,
+                "ai": ai,
+                "unit": reference["unit"],
+                "nearer": nearer,
+            }
+            entry["note"] = (
+                f"Your {signal.label.lower()} is {observed:.{decimals}f} {reference['unit']}. "
+                f"Human writing averages {human:.{decimals}f} and AI writing about "
+                f"{ai:.{decimals}f}; your figure sits closer to the "
+                f"{'AI' if nearer == 'ai' else 'human'} reference."
+            )
+        points.append(entry)
+    return points
 
 
 def explanation_bullets(features: FeatureSet, signals: list[Signal], sentences: list[str]) -> list[dict]:

@@ -5,11 +5,16 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from ai_engine.evaluation import evaluate_modes
-from backend.app.schemas.models import EvaluateWritingRequest, WriteRequest
+from backend.app.schemas.models import (
+    EvaluateWritingRequest,
+    UndetectableRequest,
+    WriteRequest,
+)
 from backend.app.services import (
     academic_service,
     human_written_service,
     paraphrase_service,
+    undetectable_service,
     writing_service,
 )
 from backend.app.services.model_service import get_engine
@@ -23,6 +28,17 @@ def write(request: WriteRequest) -> dict:
     # model call never blocks the event loop (which would freeze every other
     # request, including /health).
     return writing_service.write(request)
+
+
+@router.post("/undetectable")
+def undetectable(request: UndetectableRequest) -> dict:
+    """Rewrite until the local detector reads it as human (best-of-N loop).
+
+    Each attempt is scored by the detection engine; the lowest-AI candidate that
+    still preserves meaning is kept. Sync handler: the loop is CPU-heavy and runs
+    in FastAPI's threadpool rather than blocking the event loop.
+    """
+    return undetectable_service.humanize_undetectable(request)
 
 
 @router.post("/humanize")

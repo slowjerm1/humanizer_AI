@@ -49,6 +49,32 @@ def test_synonyms_empty_without_corpus():
     assert synonyms.synonym_candidates("significant") == ()
 
 
+@pytest.mark.skipif(not synonyms.wordnet_available(), reason="WordNet corpus not installed")
+def test_synonyms_exclude_the_source_lemma():
+    """An inflected word must not be offered its own base form as a synonym."""
+    assert "nag" not in synonyms.synonym_candidates("nagging", pos="v")
+    assert "mostly" not in synonyms.synonym_candidates("mostly", pos="r")
+
+
+@pytest.mark.skipif(not synonyms.wordnet_available(), reason="WordNet corpus not installed")
+def test_dominant_pos_reports_part_of_speech():
+    assert synonyms.dominant_pos("reduce") == "v"
+    assert synonyms.dominant_pos("mostly") == "r"
+
+
+@pytest.mark.skipif(not synonyms.wordnet_available(), reason="WordNet corpus not installed")
+def test_pos_synonym_substitution_only_touches_modifiers():
+    """WordNet synonymy must never rewrite a verb or noun (the clause's core)."""
+    import random
+
+    from ai_engine.transforms import PosSynonymSubstitution
+
+    transform = PosSynonymSubstitution(1.0)
+    text = "They can significantly reduce the risk of chronic disease."
+    result = transform.apply(text, random.Random(0))
+    assert all(change.source.lower() not in {"reduce", "risk", "disease"} for change in result.changes)
+
+
 def test_coach_reports_quality_signals(client):
     body = client.post("/api/v1/coach", json={"text": TEXT, "max_attempts": 2}).json()
     final = body["final"]

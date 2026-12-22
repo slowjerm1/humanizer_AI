@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import hashlib
+import time
 
 from ai_engine.readiness import readiness_audit
 from backend.app.core.config import settings
 from backend.app.database import db
 from backend.app.schemas.models import DetectRequest
-from backend.app.services import cache_service, history_service
+from backend.app.services import cache_service, history_service, observability_service
 from backend.app.services.model_service import detector_fingerprint, get_detector
 from detection_engine.reports import new_report_id, save_report
 
 
 def analyse(request: DetectRequest) -> dict:
+    started = time.perf_counter()
+    steps: list[dict] = []
     detector = get_detector()
     text_hash = hashlib.sha256(request.text.encode("utf-8")).hexdigest()
     cache_key = cache_service.make_key(
@@ -33,12 +36,18 @@ def analyse(request: DetectRequest) -> dict:
         report["report_id"] = new_report_id()
         report["created_at"] = db.utcnow()
         report["cached"] = True
+        steps.append({"phase": "cache_lookup", "result": "hit"})
     else:
+        steps.append({"phase": "cache_lookup", "result": "miss" if use_cache else "skipped"})
+        detector_started = time.perf_counter()
         report = detector.analyse(
             request.text,
             include_sentences=request.include_sentences,
             include_paragraphs=request.include_paragraphs,
             include_external=request.include_external,
+        )
+        steps.append(
+            {"phase": "detector", "ms": round((time.perf_counter() - detector_started) * 1000, 2)}
         )
         if request.include_readiness:
             # "Why?" panel: measurable properties plus concrete editing actions.
@@ -54,6 +63,22 @@ def analyse(request: DetectRequest) -> dict:
         "json": f"{settings.api_prefix}/detect/report/{report['report_id']}",
         "html": f"{settings.api_prefix}/detect/report/{report['report_id']}/html",
     }
+    duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    observability_service.record_run(
+        "detection",
+        engine=detector_fingerprint(),
+        cached=bool(report.get("cached")),
+        text=request.text,
+        duration_ms=duration_ms,
+        steps=steps,
+        extra={
+            "verdict": report.get("category"),
+            "ai_probability": round(
+                float((report.get("probabilities") or {}).get("ai_generated", 0.0)) / 100.0, 4
+            ),
+            "include_external": request.include_external,
+        },
+    )
     return report
 
 

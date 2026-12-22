@@ -73,6 +73,22 @@ def tag_positions(text: str) -> dict[int, str] | None:
     return positions
 
 
+def dominant_pos(word: str) -> str | None:
+    """WordNet part of speech of a word's dominant sense, or None.
+
+    Lets a caller apply a part-of-speech policy even when no spaCy model is
+    installed and in-context tagging is unavailable.
+    """
+    wn = _wordnet()
+    if wn is None:
+        return None
+    try:
+        synsets = wn.synsets(word.lower())
+    except Exception:  # noqa: BLE001
+        return None
+    return synsets[0].pos() if synsets else None
+
+
 @lru_cache(maxsize=8192)
 def synonym_candidates(word: str, pos: str | None = None, limit: int = 8) -> tuple[str, ...]:
     """Single-word synonyms of ``word`` restricted to ``pos`` (or its main sense).
@@ -86,6 +102,11 @@ def synonym_candidates(word: str, pos: str | None = None, limit: int = 8) -> tup
     lower = word.lower()
     try:
         synsets = wn.synsets(lower) if pos is None else wn.synsets(lower, pos=pos)
+        # The base form is the word itself, not a synonym of it. Comparing the
+        # surface form alone missed inflections, so an inflected word could be
+        # "swapped" for its own lemma ("nagging" -> "nag", re-inflected into
+        # the nonsense "naging").
+        base = (wn.morphy(lower, pos) if pos else wn.morphy(lower)) or lower
     except Exception:  # noqa: BLE001
         return ()
     if not synsets:
@@ -96,7 +117,7 @@ def synonym_candidates(word: str, pos: str | None = None, limit: int = 8) -> tup
         if "_" in name or not name.isalpha():
             continue
         candidate = name.lower()
-        if candidate == lower or candidate in seen:
+        if candidate in {lower, base} or candidate in seen:
             continue
         seen.append(candidate)
         if len(seen) >= limit:

@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from ai_engine.robustness import RAID_RATES, apply_attack, robustness_report
 from backend.app.schemas.models import (
+    AcceptedPairRequest,
     AttributionTrainRequest,
     CalibrationRequest,
     CloudProviderTestRequest,
@@ -32,6 +33,25 @@ def status() -> dict:
 def feedback(request: DetectionFeedbackRequest) -> dict:
     """Record a user-verified label for later detector retraining."""
     return model_service.record_feedback(request.text, request.label, request.note)
+
+
+@router.get("/models/accepted-pairs")
+def list_accepted_pairs(limit: int = 50, offset: int = 0) -> dict:
+    """Accepted (AI draft -> human rewrite) pairs and the lexicon learned from them."""
+    return model_service.accepted_pairs_overview(limit=limit, offset=offset)
+
+
+@router.post("/models/accepted-pairs")
+def record_accepted_pair(request: AcceptedPairRequest) -> dict:
+    """Record an accepted AI->human pair so the humanizer learns from it."""
+    return model_service.record_accepted_pair(
+        ai_text=request.ai_text,
+        human_text=request.human_text,
+        mode=request.mode.value,
+        ai_probability_before=request.ai_probability_before,
+        ai_probability_after=request.ai_probability_after,
+        note=request.note,
+    )
 
 
 @router.post("/models/train-from-feedback")

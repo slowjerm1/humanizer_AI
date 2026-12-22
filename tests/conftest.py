@@ -11,6 +11,15 @@ os.environ.setdefault("HUMANISEAI_DATA_DIR", str(_TMP / "data"))
 os.environ.setdefault("HUMANISEAI_STORAGE_DIR", str(_TMP / "storage"))
 os.environ.setdefault("HUMANISEAI_MODEL_DIR", str(_TMP / "models"))
 os.environ.setdefault("HUMANISEAI_DATABASE", str(_TMP / "storage" / "test.db"))
+# Keep uploads cheap in tests: retrieval indexing loads an embedding model, so
+# the retrieval tests index explicitly instead.
+os.environ.setdefault("HUMANISEAI_RETRIEVAL_AUTO_INDEX", "0")
+# Tests must be hermetic: a developer's running Ollama must not change the
+# writer selection (the LLM-default path is covered explicitly in
+# test_undetectable_loop via a monkeypatched adapter).
+os.environ.setdefault("HUMANISEAI_PREFER_LOCAL_LLM", "0")
+# Use the dependency-free embedding backend in tests: deterministic and fast.
+os.environ.setdefault("HUMANISEAI_EMBEDDINGS_BACKEND", "hashed")
 (_TMP / "data").mkdir(parents=True, exist_ok=True)
 (_TMP / "storage").mkdir(parents=True, exist_ok=True)
 (_TMP / "models").mkdir(parents=True, exist_ok=True)

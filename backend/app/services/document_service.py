@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -16,6 +17,8 @@ from backend.app.services.model_service import get_engine
 from document_processing.exporters import export_document
 from document_processing.extractors import ExtractedDocument, extract_document
 from document_processing.segmentation import segment_document
+
+logger = logging.getLogger(__name__)
 
 
 def _text_path(document_id: str) -> Path:
@@ -70,7 +73,19 @@ def upload(data: bytes, filename: str, mime: str | None = None, ocr: bool = Fals
             "metadata": json.dumps(extracted.metadata),
         },
     )
+    if settings.retrieval_auto_index:
+        _index_for_retrieval(document_id, extracted.text, filename)
     return get_document(document_id) or {}
+
+
+def _index_for_retrieval(document_id: str, text: str, filename: str) -> None:
+    """Build the retrieval passages for a document. Best-effort by design."""
+    try:
+        from backend.app.services import retrieval_service
+
+        retrieval_service.index_document(document_id, text, filename)
+    except Exception as exc:  # noqa: BLE001 - search is an add-on, not a requirement
+        logger.warning("Retrieval indexing failed for %s: %s", document_id, exc)
 
 
 def get_document(document_id: str) -> dict | None:
@@ -166,6 +181,9 @@ def delete_document(document_id: str) -> bool:
     row = db.fetch_one("SELECT text_path FROM documents WHERE id = ?", (document_id,))
     if row and row.get("text_path"):
         Path(row["text_path"]).unlink(missing_ok=True)
+    from backend.app.services import retrieval_service
+
+    retrieval_service.delete_document_chunks(document_id)
     return db.delete("documents", document_id)
 
 

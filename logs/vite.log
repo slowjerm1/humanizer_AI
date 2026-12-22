@@ -97,3 +97,185 @@ Error: read ECONNRESET
 [2m11:35:47 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtsconfig.tsbuildinfo[22m
 [2m11:36:09 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mstorage/reports/HAI-DX4K-2026-12-17-30D7.html[22m
 [2m11:39:43 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mstorage/reports/HAI-DX4K-2026-12-17-CF09.html[22m
+[2m11:58:31 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:35 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:36 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:36 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:37 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:37 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:38 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:38 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:39 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:39 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:39 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:39 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:39 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:40 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m11:58:40 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/detect[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m2:29:57 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m2:29:57 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m2:29:57 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m2:29:57 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m12:19:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m12:19:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m12:19:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m12:19:49 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:24:10 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:24:10 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:24:10 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m8:24:10 PM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m2:51:07 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mstorage/reports/HAI-DX4K-2026-12-22-PVRJ.html[22m
+[2m12:06:01 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/database/schema.sql[22m
+[2m12:07:11 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/core/config.py[22m
+[2m12:07:18 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m12:07:27 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m12:07:35 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m12:07:45 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m12:07:54 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/detection_service.py[22m
+[2m12:08:10 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/detection_service.py[22m
+[2m12:08:28 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m12:08:34 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m12:08:48 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m12:17:54 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m12:18:00 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m12:20:02 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/eval_service.py[22m
+[2m12:20:09 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/eval_service.py[22m
+[2m12:20:15 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/eval_service.py[22m
+[2m12:42:40 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/quality.py[22m
+[2m12:42:49 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/quality.py[22m
+[2m12:42:58 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/quality.py[22m
+[2m12:44:55 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/quality.py[22m
+[2m12:46:00 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/test_quality.py[22m
+[2m1:01:15 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m1:01:15 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m1:01:28 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m1:01:37 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m1:01:42 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/transforms.py[22m
+[2m1:01:49 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/synonyms.py[22m
+[2m1:04:42 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/test_engine.py[22m
+[2m1:04:50 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/test_engine.py[22m
+[2m1:04:56 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/test_quality_extras.py[22m
+[2m1:07:58 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/database/schema.sql[22m
+[2m1:08:06 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/database/db.py[22m
+[2m1:10:05 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/schemas/models.py[22m
+[2m1:10:17 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m1:10:19 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m1:10:25 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/adapters/ollama.py[22m
+[2m1:10:40 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m1:10:45 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m1:10:53 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m1:11:00 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/writing_service.py[22m
+[2m1:11:13 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/registry_service.py[22m
+[2m1:11:20 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/registry_service.py[22m
+[2m1:11:31 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m1:14:56 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/database/schema.sql[22m
+[2m1:15:21 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/schemas/models.py[22m
+[2m1:15:35 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m1:15:41 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m1:16:48 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/job_service.py[22m
+[2m1:16:56 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/api/v1/jobs.py[22m
+[2m1:23:25 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/detection_service.py[22m
+[2m2:56:00 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mpyproject.toml[22m
+[2m2:56:05 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mpyproject.toml[22m
+[2m3:09:59 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/database/schema.sql[22m
+[2m3:10:35 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/schemas/models.py[22m
+[2m3:10:50 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m3:10:58 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m3:11:12 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/core/config.py[22m
+[2m3:11:25 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/document_service.py[22m
+[2m3:11:37 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/document_service.py[22m
+[2m3:11:48 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/document_service.py[22m
+[2m3:11:55 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/conftest.py[22m
+[2m3:12:05 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/mcp/server.py[22m
+[2m3:12:18 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/mcp/server.py[22m
+[2m3:12:35 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/mcp/server.py[22m
+[2m3:12:45 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/mcp/server.py[22m
+[2m3:13:04 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/embeddings.py[22m
+[2m3:13:13 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/embeddings.py[22m
+[2m3:13:20 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/embeddings.py[22m
+[2m3:13:33 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/conftest.py[22m
+[2m3:13:57 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/test_mcp.py[22m
+[2m3:15:05 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/test_retrieval.py[22m
+[2m3:15:15 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtests/test_retrieval.py[22m
+[2m3:17:06 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/embeddings.py[22m
+[2m3:17:11 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mai_engine/embeddings.py[22m
+[2m3:17:16 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/retrieval_service.py[22m
+[2m3:17:21 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/services/retrieval_service.py[22m
+[2m3:19:28 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/main.py[22m
+[2m3:23:51 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.tsx, /src/index.css[22m
+[2m3:23:53 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.tsx, /src/index.css[22m
+[2m3:23:56 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.tsx, /src/index.css[22m
+[2m3:23:58 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.tsx, /src/index.css[22m
+[2m3:24:18 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtsconfig.tsbuildinfo[22m
+[2m3:24:28 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtsconfig.tsbuildinfo[22m
+[2m3:25:37 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mbackend/app/database/db.py[22m
+[2m3:26:45 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/@fs/C:\Users\okipa\Desktop\projects\project\humanizer_AI\src\components\OperationsConsole.tsx, /src/index.css[22m
+[2m3:28:34 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/@fs/C:\Users\okipa\Desktop\projects\project\humanizer_AI\src\components\OperationsConsole.tsx, /src/index.css[22m
+[2m3:28:37 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/@fs/C:\Users\okipa\Desktop\projects\project\humanizer_AI\src\components\OperationsConsole.tsx, /src/index.css[22m
+[2m3:28:39 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/@fs/C:\Users\okipa\Desktop\projects\project\humanizer_AI\src\components\OperationsConsole.tsx, /src/index.css[22m
+[2m3:28:42 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/@fs/C:\Users\okipa\Desktop\projects\project\humanizer_AI\src\components\OperationsConsole.tsx, /src/index.css[22m
+[2m3:29:01 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtsconfig.tsbuildinfo[22m
+[2m3:29:11 AM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mtsconfig.tsbuildinfo[22m
+[2m3:29:58 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/models/status[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m3:29:58 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/training/dataset[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)
+[2m3:29:58 AM[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/v1/training/dataset[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1636:16)

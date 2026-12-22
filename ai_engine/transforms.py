@@ -75,6 +75,44 @@ def replace_spans(text: str, replacements: list[tuple[int, int, str]]) -> str:
     return text
 
 
+_VOWELS = "aeiou"
+# WordNet parts of speech treated as modifiers: adjective, satellite adjective
+# and adverb. Only these are substituted by PosSynonymSubstitution.
+_MODIFIER_POS = frozenset({"a", "s", "r"})
+
+
+def _vowel_groups(word: str) -> int:
+    """Count vowel clusters, a spelling-based syllable estimate."""
+    groups = 0
+    previous_vowel = False
+    for char in word:
+        is_vowel = char in _VOWELS
+        if is_vowel and not previous_vowel:
+            groups += 1
+        previous_vowel = is_vowel
+    return groups
+
+
+def _needs_consonant_doubling(stem: str) -> bool:
+    """True when a vowel suffix doubles the stem's final consonant.
+
+    Only a one-syllable consonant-vowel-consonant stem doubles ("nag" ->
+    "nagging", "stop" -> "stopping"). A longer stem is left alone because the
+    doubling then depends on stress, which spelling does not reveal ("offer" ->
+    "offering", never "offerring"). The letters w, x and y are never doubled.
+    """
+    if len(stem) < 3:
+        return False
+    last, middle, first = stem[-1], stem[-2], stem[-3]
+    return (
+        last not in _VOWELS
+        and last not in "wxy"
+        and middle in _VOWELS
+        and first not in _VOWELS
+        and _vowel_groups(stem) == 1
+    )
+
+
 def preserve_inflection(source: str, target: str, pos: str | None = None) -> str:
     """Match a substitution target's endings to the word it replaces.
 
@@ -90,9 +128,13 @@ def preserve_inflection(source: str, target: str, pos: str | None = None) -> str
     if pos in (None, "v"):
         if src.endswith("ing") and not tgt.endswith("ing"):
             stem = tgt[:-1] if tgt.endswith("e") else tgt
+            if _needs_consonant_doubling(stem):
+                stem += stem[-1]
             return stem + "ing"
         if src.endswith("ed") and not tgt.endswith(("ed", "ing")):
             stem = tgt[:-1] if tgt.endswith("e") else tgt
+            if _needs_consonant_doubling(stem):
+                stem += stem[-1]
             return stem + "ed"
     if src.endswith("s") and not src.endswith(("ss", "us", "is")) and not tgt.endswith("s"):
         return tgt + "s"
@@ -215,22 +257,26 @@ class LexicalSubstitution(Transform):
 
 
 class PosSynonymSubstitution(Transform):
-    """Swap whole words for WordNet synonyms of the *same part of speech*.
+    """Swap modifier words for WordNet synonyms of the *same part of speech*.
 
     Unlike :class:`LexicalSubstitution`, which draws on a hand-checked rewrite
-    lexicon, this widens coverage using NLTK WordNet. The POS constraint keeps
-    the swap grammatical (a noun never becomes a verb), so it stays safe for a
-    meaning-preserving rewrite. It is a no-op when WordNet is not installed.
+    lexicon, this widens coverage using NLTK WordNet. WordNet synonymy alone
+    cannot tell which sense of a word is meant, and a wrong-sense swap of a
+    clause's core changes meaning ("reduce the risk" -> "trim the risk", "a
+    holistic approach" -> "a holistic attack"). So only adjectives and adverbs
+    are substituted: a modifier changes register, not the proposition, and the
+    verbs and nouns that carry the meaning are left to the checked lexicon. It
+    is a no-op when WordNet is not installed.
     """
 
     name = "pos_synonym"
 
     def apply(self, text: str, rng: random.Random) -> TransformResult:
-        from ai_engine.synonyms import synonym_candidates, tag_positions
+        from ai_engine.synonyms import dominant_pos, synonym_candidates, tag_positions
 
         # Read each candidate's part of speech from its in-context usage when a
-        # spaCy model is present; otherwise positions is None and WordNet's
-        # dominant sense is used.
+        # spaCy model is present; otherwise fall back to WordNet's dominant
+        # sense so the adjective/adverb policy still applies.
         positions = tag_positions(text)
         spans = [
             span
@@ -250,15 +296,17 @@ class PosSynonymSubstitution(Transform):
             if span.text.lower() in seen_sources:
                 continue
             pos = positions.get(span.start) if positions else None
+            if pos is None:
+                pos = dominant_pos(span.text)
+            if pos not in _MODIFIER_POS:
+                continue
             options = synonym_candidates(span.text, pos=pos)
             if not options:
                 continue
             option = rng.choice(options)
-            # Only verbs carry real inflections ("deploys" -> "utilises",
-            # "warming" -> "heating"). A noun that merely ends in "-ing"
-            # ("farming" -> "husbandry") must not become "husbandrying", so
-            # preserve_inflection is told the part of speech and only applies
-            # verb endings to verbs; everything else keeps the bare synonym.
+            # Modifiers do not inflect, so the part of speech is passed through
+            # to keep preserve_inflection from bolting a verb ending onto an
+            # adjective or adverb.
             target = preserve_inflection(span.text, option, pos)
             if target.lower().rstrip("s") == span.text.lower().rstrip("s"):
                 continue
