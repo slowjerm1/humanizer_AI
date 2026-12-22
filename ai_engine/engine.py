@@ -13,8 +13,15 @@ import re
 from dataclasses import dataclass, field
 
 from ai_engine import resources
-from ai_engine.config import LanguageConvention, Register, WritingConfig
+from ai_engine.config import (
+    REWRITE_MULTIPLIER,
+    LanguageConvention,
+    Register,
+    WritingConfig,
+    WritingMode,
+)
 from ai_engine.lexicon import Lexicon, load_lexicon
+from ai_engine.paraphrasing import ContextParaphrase
 from ai_engine.synonyms import wordnet_available
 from ai_engine.textutils import is_probable_proper_noun, normalize_spacing, word_spans
 from ai_engine.transforms import (
@@ -54,6 +61,41 @@ FILLERS = {
     "it goes without saying": "",
     "at the end of the day": "",
     "with all due respect": "",
+}
+
+# Share of stock phrases replaced by plain wording in each mode. Formal modes keep
+# more of the original phrasing because their readers expect it.
+PLAIN_PHRASE_RATE = {
+    WritingMode.HUMAN_WRITTEN: 1.0,
+    WritingMode.SIMPLE: 1.0,
+    WritingMode.INFORMAL: 0.95,
+    WritingMode.PARAPHRASE: 0.85,
+    WritingMode.SHORTEN: 0.8,
+    WritingMode.FREE: 0.7,
+    WritingMode.STANDARD: 0.6,
+    WritingMode.FLOWING: 0.5,
+    WritingMode.ACADEMIC: 0.35,
+    WritingMode.LITERATURE_REVIEW: 0.3,
+    WritingMode.EXPAND: 0.3,
+    WritingMode.JOURNAL: 0.25,
+    WritingMode.FORMAL: 0.2,
+}
+
+# Words British English spells two ways depending on meaning: a computer "program"
+# but a TV "programme", "the practice" but "to practise", a first "draft" but a
+# cold "draught". Converting them blindly introduces a mistake.
+AMBIGUOUS_US = frozenset({
+    "check", "disk", "disks", "draft", "drafts", "drafted", "drafting", "license",
+    "licenses", "meter", "meters", "practice", "practices", "program", "programs",
+    "story", "stories", "tire", "tires", "curb", "curbs",
+})
+
+# British spellings with one clear American form. The reverse is not safe: a
+# "check", "draft" or "program" may be right as it stands in British English.
+GB_ONLY = {
+    "practise": "practice", "practises": "practices", "programme": "program", "programmes": "programs",
+    "metre": "meter", "metres": "meters", "tyre": "tire", "tyres": "tires", "licence": "license",
+    "licences": "licenses", "cheque": "check", "cheques": "checks", "kerb": "curb", "kerbs": "curbs",
 }
 
 CITATION_PATTERNS = [
@@ -108,15 +150,15 @@ DEFAULT_CONDENSATIONS = {
     "at this point in time": "now",
     "despite the fact that": "although",
     "due to the fact that": "because",
-    "for the purpose of": "to",
+    "for the purpose of": "for",
     "has the ability to": "can",
     "in order to": "to",
     "in spite of the fact that": "although",
     "in the event that": "if",
     "in the near future": "soon",
     "in close proximity to": "near",
-    "with regard to": "about",
-    "with respect to": "about",
+    "with regard to": "regarding",
+    "with respect to": "regarding",
 }
 
 
@@ -140,8 +182,15 @@ class WritingEngine:
             Register.SIMPLE.value: resources.ai_isms_simple(),
         }
         self.contractions = resources.contractions()
-        self.us_to_gb = resources.us_to_gb_spelling()
-        self.gb_to_us = {value.lower(): key for key, value in self.us_to_gb.items()}
+        spelling = resources.us_to_gb_spelling()
+        self.us_to_gb = {
+            key: value for key, value in spelling.items() if key.lower() not in AMBIGUOUS_US
+        }
+        self.gb_to_us = {
+            # "analyses" is usually the plural noun, which both spellings share.
+            value.lower(): key for key, value in spelling.items()
+            if value.lower() not in {"disc", "discs", "analyses", "paralyses", "catalyses"}
+        } | GB_ONLY
 
     # -- protected spans -------------------------------------------------
     def _protected_spans(self, text: str, config: WritingConfig) -> list[tuple[int, int]]:
@@ -149,6 +198,11 @@ class WritingEngine:
         if config.preserve_citations:
             for pattern in CITATION_PATTERNS:
                 spans.extend(match.span() for match in pattern.finditer(text))
+        # Words the writer froze are never touched, in any form they are typed.
+        for term in config.extra.get("frozen_terms") or ():
+            if str(term).strip():
+                spans.extend(match.span() for match in
+                             re.finditer(rf"(?<!\w){re.escape(str(term).strip())}(?!\w)", text, re.IGNORECASE))
         if config.preserve_technical_terms:
             spans.extend(match.span() for match in ACRONYM_RE.finditer(text))
             spans.extend(match.span() for match in ALNUM_RE.finditer(text))
@@ -203,6 +257,15 @@ class WritingEngine:
             transforms.append(
                 PhraseSubstitution("plain_phrases", self.plain_phrases, 1.0, unique_targets=False)
             )
+        elif rates["ai_ism"] > 0:
+            # The checked phrase table does most of the rewriting: whole stock
+            # phrases can be replaced safely where single words often cannot.
+            strength = PLAIN_PHRASE_RATE.get(config.mode, 0.6)
+            strength = min(1.0, strength * REWRITE_MULTIPLIER[config.rewrite_level])
+            transforms.append(
+                PhraseSubstitution("plain_phrases", self.plain_phrases, strength,
+                                   unique_targets=False)
+            )
         if rates["ai_ism"] > 0:
             transforms.append(PhraseSubstitution("ai_ism", register_map, rates["ai_ism"]))
         if policy["length_policy"] == "shorten":
@@ -233,6 +296,9 @@ class WritingEngine:
                 PhraseSubstitution("register_lexicon", variant, min(0.8, rates["lexical"] + 0.25),
                                    unique_targets=False)
             )
+        paraphrase_rate = float(config.extra.get("paraphrase_rate") or 0)
+        if paraphrase_rate > 0 and not curated_only:
+            transforms.append(ContextParaphrase(min(1.0, paraphrase_rate), policy["register"]))
         if rates["contraction"] > 0:
             transforms.append(Contraction(self.contractions, rates["contraction"]))
         # Converting one sentence would leave the document with mixed spelling.

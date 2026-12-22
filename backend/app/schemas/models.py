@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -38,6 +38,10 @@ class WriteRequest(BaseModel):
     llm_provider: str | None = Field(default=None, max_length=40)
     # Optional CrewAI multi-agent backend (runs on the local Ollama server).
     use_crew: bool = False
+    # Words that must come through unchanged.
+    frozen_terms: list[str] = Field(default_factory=list, max_length=200)
+    # Share of everyday phrases to reword (0 = only stock phrasing is edited).
+    paraphrase_rate: float = Field(default=0.0, ge=0.0, le=1.0)
 
     def to_config(self) -> WritingConfig:
         return WritingConfig(
@@ -56,7 +60,18 @@ class WriteRequest(BaseModel):
             use_local_llm=self.use_local_llm,
             llm_model=self.llm_model,
             llm_provider=self.llm_provider,
+            extra={
+                **({"frozen_terms": self.frozen_terms} if self.frozen_terms else {}),
+                **({"paraphrase_rate": self.paraphrase_rate} if self.paraphrase_rate else {}),
+            },
         )
+
+
+class InteractiveParaphraseRequest(WriteRequest):
+    """The Paraphraser screen: a named mode and a 1-4 strength."""
+
+    paraphrase_mode: str = Field(default="Standard", max_length=40)
+    strength: int = Field(default=2, ge=1, le=4)
 
 
 class UndetectableRequest(BaseModel):
@@ -238,6 +253,25 @@ class ContinueRequest(BaseModel):
 
 class QuotesRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=400_000)
+
+
+class ProofreadRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400_000)
+    dialect: Literal["any", "en-GB", "en-US"] = "any"
+    ignore: list[str] = Field(default_factory=list, max_length=2_000)
+    style: bool = True
+
+
+class SummarizeRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400_000)
+    length: Literal["short", "medium", "detailed"] = "medium"
+    focus: str = Field(default="", max_length=200)
+
+
+class WritingReviewRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=400_000)
+    audience: Literal["general", "academic", "business"] = "general"
+    dialect: Literal["any", "en-GB", "en-US"] = "any"
 
 
 class CloudProviderTestRequest(BaseModel):

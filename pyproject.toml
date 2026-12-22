@@ -39,6 +39,8 @@ dependencies = [
     "python-docx>=1.1",
     "olefile>=0.47",
     "reportlab>=4.0",
+    # Word-frequency list for the offline spelling checker.
+    "pyspellchecker>=0.8",
 ]
 
 [project.optional-dependencies]
@@ -116,4 +118,4 @@ target-version = "py310"
 select = ["E", "F", "I", "UP", "B", "SIM"]
 # Long strings/regexes are intentional in linguistic resources and fixtures.
 # FastAPI's File/Query defaults are the documented dependency-injection pattern.
-ignore = ["E501", "B008"]
+ignore = ["E501", "B008", "SIM905"]

@@ -185,10 +185,8 @@ def write(request: WriteRequest, mode_override: str | None = None) -> dict:
             )
     if request.custom_instructions.strip() and not used_llm:
         warning = (
-            "Task-specific instructions were supplied, but the deterministic writing engine "
-            "cannot interpret arbitrary instructions. The result may contain general academic "
-            "language edits only; connect and enable an available local or cloud model to perform "
-            "the requested task, then review the result."
+            "The built-in writer cannot carry out a specific task or instructions, so this result has "
+            "general language edits only. Choose an Ollama or cloud model to run the task itself."
         )
         if warning not in warnings:
             warnings.append(warning)

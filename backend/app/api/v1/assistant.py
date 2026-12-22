@@ -1,19 +1,43 @@
-"""Competitor-parity endpoints: readiness panel, auto-fix loop, originality."""
+"""Writing tools: grammar, summary, review, readiness, auto-fix loop, originality."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
+from ai_engine.proofreader import proofread
 from ai_engine.readiness import readiness_audit
+from ai_engine.summarizer import summarize
+from ai_engine.writing_review import review
 from backend.app.schemas.models import (
     CoachRequest,
     ContinueRequest,
     PlagiarismRequest,
+    ProofreadRequest,
     QuotesRequest,
+    SummarizeRequest,
+    WritingReviewRequest,
 )
 from backend.app.services import coach_service, continuation_service, plagiarism_service
 
 router = APIRouter(tags=["assistant"])
+
+
+@router.post("/grammar/check")
+def grammar_check(payload: ProofreadRequest) -> dict:
+    """Spelling, grammar, word choice, punctuation and style, fully offline."""
+    return proofread(payload.text, payload.dialect, payload.ignore, payload.style)
+
+
+@router.post("/summarize")
+def summarize_text(payload: SummarizeRequest) -> dict:
+    """Pick the sentences that carry the argument, word for word."""
+    return summarize(payload.text, payload.length, payload.focus)
+
+
+@router.post("/writing/review")
+def writing_review(payload: WritingReviewRequest) -> dict:
+    """Score a draft for its audience and point at the sentences to work on."""
+    return review(payload.text, payload.audience, payload.dialect)
 
 
 @router.post("/readiness")

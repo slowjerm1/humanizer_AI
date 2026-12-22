@@ -61,15 +61,9 @@ class Lexicon:
         return len(self.substitutions)
 
     def candidates(self, word: str) -> dict[str, int]:
-        options = self.substitutions.get(word.lower(), {})
-        if options:
-            return options
-        # Learned pairs are stored in their base form; plural and third-person
-        # forms ("results", "analyses") would otherwise never match. Re-use the
-        # same candidate list so the substitution stays grammatically parallel.
-        if word.lower().endswith("s") and len(word) > 4:
-            return self.substitutions.get(word.lower()[:-1], {})
-        return {}
+        # Exact forms only. Guessing at a stem ("results" -> "result") returned a
+        # replacement in the wrong form.
+        return self.substitutions.get(word.lower(), {})
 
     def choose(self, word: str, rng: random.Random) -> str | None:
         options = self.candidates(word)
@@ -213,6 +207,36 @@ def build_asset_lexicon(
     return output
 
 
+# Learned pairs need this many agreeing annotators. Below it, ASSET alignments are
+# mostly accidents of sentence position ("culture" -> "nouakchott").
+LEARNED_MIN_COUNT = 8
+
+
+def _same_form(source: str, target: str) -> bool:
+    """True when both words carry the same ending, so the grammar still agrees."""
+    def ending(word: str) -> str:
+        for suffix in ("ing", "ly", "ed"):
+            if word.endswith(suffix) and len(word) > len(suffix) + 2:
+                return suffix
+        return "s" if word.endswith("s") and not word.endswith(("ss", "us", "is")) else ""
+
+    return ending(source.lower()) == ending(target.lower())
+
+
+def _filter_learned(substitutions: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
+    """Stricter filter for pairs learned from a dataset rather than checked by hand."""
+    filtered: dict[str, dict[str, int]] = {}
+    for source, targets in _filter_substitutions(substitutions).items():
+        kept = {
+            target: count
+            for target, count in targets.items()
+            if count >= LEARNED_MIN_COUNT and _same_form(source, target)
+        }
+        if kept:
+            filtered[source] = kept
+    return filtered
+
+
 def _filter_substitutions(
     substitutions: dict[str, dict[str, int]],
 ) -> dict[str, dict[str, int]]:
@@ -243,11 +267,18 @@ def _filter_substitutions(
 
 
 def load_lexicon(path: str | Path | None = None, use_asset: bool = True) -> Lexicon:
-    """Load the ASSET lexicon if available, otherwise the bundled fallback."""
+    """Load the checked word list, plus learned pairs when they are asked for.
+
+    A lexicon learned from ASSET is only used when its path is given or
+    ``HUMANISEAI_LEARNED_LEXICON=1`` is set. Even pairs that eight or more
+    annotators agreed on ("novel" -> "book", "may" -> "can") are only right in
+    the sentence they came from, so they are not on by default.
+    """
     candidate = Path(path) if path else lexicon_path()
-    if use_asset and candidate.exists():
+    opted_in = path is not None or os.environ.get("HUMANISEAI_LEARNED_LEXICON") == "1"
+    if use_asset and opted_in and candidate.exists():
         payload = json.loads(candidate.read_text(encoding="utf-8"))
-        substitutions = _filter_substitutions(
+        substitutions = _filter_learned(
             {
                 key: {item: int(count) for item, count in values.items()}
                 for key, values in payload.get("substitutions", {}).items()
@@ -269,8 +300,8 @@ def load_lexicon(path: str | Path | None = None, use_asset: bool = True) -> Lexi
             )
     return Lexicon(
         substitutions=_filter_substitutions(resources.builtin_lexicon()),
-        source="bundled fallback lexicon (run `humaniseai build-lexicon` for ASSET)",
-        license="MIT (bundled); ASSET is CC BY-NC 4.0",
+        source="bundled checked lexicon",
+        license="MIT",
     )
 
 

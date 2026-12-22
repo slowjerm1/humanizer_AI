@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from ai_engine.evaluation import evaluate_modes
 from backend.app.schemas.models import (
     EvaluateWritingRequest,
+    InteractiveParaphraseRequest,
     RewriteSectionsRequest,
     UndetectableRequest,
     WriteRequest,
@@ -14,6 +15,7 @@ from backend.app.schemas.models import (
 from backend.app.services import (
     academic_service,
     human_written_service,
+    interactive_service,
     paraphrase_service,
     section_rewrite_service,
     undetectable_service,
@@ -60,6 +62,18 @@ def humanize(request: WriteRequest) -> dict:
 @router.post("/paraphrase")
 def paraphrase(request: WriteRequest) -> dict:
     return paraphrase_service.paraphrase(request)
+
+
+@router.post("/paraphrase/interactive")
+def paraphrase_interactive(request: InteractiveParaphraseRequest) -> dict:
+    """Paraphrase and return clickable tokens with alternatives that fit."""
+    return interactive_service.paraphrase(request)
+
+
+@router.post("/paraphrase/compare")
+def paraphrase_compare(request: InteractiveParaphraseRequest) -> dict:
+    """The same text in four modes, using only the built-in engine."""
+    return interactive_service.compare(request)
 
 
 @router.post("/academic")

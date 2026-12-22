@@ -53,7 +53,7 @@ def _similarity(source: str, candidate: str) -> float:
 
 
 def _grammar_block(text: str) -> dict:
-    """A compact LanguageTool summary; full rule details are trimmed for transport."""
+    """A compact grammar summary; full rule details are trimmed for transport."""
     report = check_grammar(text)
     return {
         "available": report.get("available", False),

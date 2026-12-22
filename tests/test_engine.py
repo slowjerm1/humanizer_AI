@@ -9,7 +9,8 @@ def test_ai_ism_replacement(engine):
     )
     assert "Furthermore" not in result.text
     assert "utilize" not in result.text
-    assert "also" in result.text.lower()
+    assert "furthermore" not in result.text.lower()
+    assert result.text == "We use this method."
     assert "use" in result.text.lower()
 
 

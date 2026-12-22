@@ -360,10 +360,10 @@ def quality_extras_status() -> dict:
         },
         "grammar": {
             "id": "grammar",
-            "label": "Grammar & style (LanguageTool)",
+            "label": "Extra grammar rules (LanguageTool)",
             "available": grammar_available(),
             "kind": "quality",
-            "note": "Local proofreader used to audit rewritten text.",
+            "note": "Optional. The built-in offline proofreader is used without it.",
             "install": "pip install 'humaniseai[grammar]'",
         },
         "wordnet_synonyms": {
@@ -413,7 +413,7 @@ def engine_fingerprint() -> str:
         lexicon_stamp = "bundled"
     # WordNet availability changes paraphrasing output, so it belongs in the key.
     return (
-        f"writer-v1|{engine.lexicon.source}|{engine.lexicon.size}|"
+        f"writer-v2|{engine.lexicon.source}|{engine.lexicon.size}|"
         f"{lexicon_stamp}|wordnet={wordnet_available()}"
     )
 

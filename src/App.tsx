@@ -3,6 +3,7 @@ import TrainingWorkbench from './components/TrainingWorkbench';
 import AcademicWorkspace from './components/AcademicWorkspace';
 import OperationsConsole from './components/OperationsConsole';
 import UploadDocButton from './components/UploadDocButton';
+import { GrammarChecker, Summarizer, WritingAssistant } from './components/WritingTools';
 import SectionRewritePanel, { type RewriteStyle, type SectionRewriteReview } from './components/SectionRewritePanel';
 import {
   Sparkles,
@@ -38,7 +39,6 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import {
-  paraphraseText,
   type ParaphraseMode,
   type ParaphraseResult,
   type ParaphraseToken,
@@ -515,6 +515,8 @@ export default function App() {
   const [showFreezeBar, setShowFreezeBar] = useState(false);
 
   // Popover for clicking a highlighted word
+  const paraphraseRequest = useRef(0);
+  const [comparisons, setComparisons] = useState<{ mode: ParaphraseMode; plainText: string }[] | null>(null);
   const [activeToken, setActiveToken] = useState<{
     token: ParaphraseToken;
     rect: DOMRect;
@@ -584,23 +586,6 @@ export default function App() {
     total: number;
     trainable: boolean;
   } | null>(null);
-  const [assistantResult, setAssistantResult] = useState<{
-    wordCount: number;
-    readingTimeSec: number;
-    tone: string;
-    clarityScore: number;
-    suggestions: string[];
-  } | null>(null);
-  const [grammarResult, setGrammarResult] = useState<{
-    corrected: string;
-    issues: { message: string; suggestion: string }[];
-    issueCount: number;
-  } | null>(null);
-  const [summaryResult, setSummaryResult] = useState<{
-    summary: string;
-    bullets: string[];
-  } | null>(null);
-  const [summaryLength, setSummaryLength] = useState<'short' | 'medium' | 'detailed'>('short');
   const [toolLoading, setToolLoading] = useState(false);
   const [showRewriteMenu, setShowRewriteMenu] = useState(false);
   const [showMoreModes, setShowMoreModes] = useState(false);
@@ -777,47 +762,32 @@ export default function App() {
       setResult(null);
       return;
     }
+    const ticket = ++paraphraseRequest.current;
     setIsParaphrasing(true);
     setActiveToken(null);
     try {
-      if (['Humanize', 'Journal', 'Critical Literature Review'].includes(modeToUse)) {
-        const apiMode = modeToUse === 'Humanize' ? 'human_written' : modeToUse === 'Journal' ? 'journal' : 'literature_review';
-        const response = await fetch('/api/v1/write', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: textToUse, mode: apiMode, rewrite_level: levelToUse >= 4 ? 'max' : levelToUse <= 1 ? 'quality' : 'balanced', language: language === 'English (UK)' ? 'british_english' : 'american_english', preserve_meaning: true, preserve_citations: true, preserve_structure: true, preserve_technical_terms: true, ...writerRequestFields }),
-        });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.detail || 'The selected writing mode failed.');
-        const output = String(payload.text || '');
-        if (Array.isArray(payload.warnings) && payload.warnings.length) setUiNotice(payload.warnings.join(' '));
-        const originalWords = textToUse.trim().split(/\s+/).filter(Boolean).length;
-        const outputWords = output.trim().split(/\s+/).filter(Boolean).length;
-        setResult({ tokens: [{ id: 'writing-mode-output', text: output, changed: output !== textToUse, changeType: 'structure' }], plainText: output, stats: { originalWords, paraphrasedWords: outputWords, changedCount: output === textToUse ? 0 : 1, changePercentage: output === textToUse ? 0 : 100, sentences: output.split(/[.!?]+/).filter((part: string) => part.trim()).length, characters: output.length } });
-        return;
-      }
-      const resp = await fetch('/api/paraphrase', {
+      const response = await fetch('/api/v1/paraphrase/interactive', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: textToUse,
-          mode: modeToUse,
-          synonymLevel: levelToUse,
-          frozenWords,
-          seedOffset: offset,
+          paraphrase_mode: modeToUse,
+          strength: levelToUse,
+          seed: 42 + offset,
+          frozen_terms: frozenWords,
+          language: language === 'English (UK)' ? 'british_english' : 'american_english',
+          ...writerRequestFields,
         }),
       });
-      if (!resp.ok) throw new Error('API error');
-      const res: ParaphraseResult = await resp.json();
-      setResult(res);
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload) throw new Error(typeof payload?.detail === 'string' ? payload.detail : 'Paraphrasing failed. Check that the Python API is running.');
+      if (ticket !== paraphraseRequest.current) return; // a newer request has started
+      setResult(payload as ParaphraseResult);
+      setUiNotice(Array.isArray(payload.warnings) ? payload.warnings.join(' ') : '');
     } catch (error) {
-      if (['Humanize', 'Journal', 'Critical Literature Review'].includes(modeToUse)) {
-        setUiNotice(error instanceof Error ? error.message : 'The Python writing service is unavailable.');
-      } else {
-        const res = paraphraseText(textToUse, modeToUse, levelToUse, frozenWords, offset);
-        setResult(res);
-      }
+      if (ticket === paraphraseRequest.current) setUiNotice(error instanceof Error && !(error instanceof TypeError) ? error.message : 'Paraphrasing failed. Check that the Python API is running.');
     } finally {
-      setIsParaphrasing(false);
+      if (ticket === paraphraseRequest.current) setIsParaphrasing(false);
     }
   };
 
@@ -833,6 +803,31 @@ export default function App() {
     const nextSeed = seedOffset + 1;
     setSeedOffset(nextSeed);
     runParaphrase(inputText, mode, synonymLevel, nextSeed);
+  };
+
+  // Four modes side by side, always with the built-in engine so nothing is sent out.
+  const openCompare = async () => {
+    setShowCompareModal(true);
+    setComparisons(null);
+    try {
+      const response = await fetch('/api/v1/paraphrase/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: inputText.trim() || SAMPLE_TEXTS[0].text,
+          strength: synonymLevel,
+          seed: 42 + seedOffset,
+          frozen_terms: frozenWords,
+          language: language === 'English (UK)' ? 'british_english' : 'american_english',
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload) throw new Error('Mode comparison failed. Check that the Python API is running.');
+      setComparisons(payload.comparisons);
+    } catch (error) {
+      setShowCompareModal(false);
+      setUiNotice(error instanceof Error && !(error instanceof TypeError) ? error.message : 'Mode comparison failed. Check that the Python API is running.');
+    }
   };
 
   const handlePaste = async () => {
@@ -868,20 +863,37 @@ export default function App() {
 
   const handleSwapSynonym = (tokenId: string, newWord: string) => {
     if (!result) return;
-    const updatedTokens = result.tokens.map((t) => {
-      if (t.id !== tokenId) return t;
-      const isBackToOriginal = t.original && newWord.toLowerCase() === t.original.toLowerCase();
-      return {
-        ...t,
-        text: newWord,
-        changed: !isBackToOriginal,
-      };
+    const position = result.tokens.findIndex((token) => token.id === tokenId);
+    if (position < 0) return;
+    const updatedTokens = result.tokens.map((token, index) => {
+      if (index === position) {
+        const backToOriginal = token.original !== undefined && newWord.toLowerCase() === token.original.toLowerCase();
+        // Keep the wording being replaced, so every swap can be undone.
+        const alternatives = [...new Set([...(token.alternatives ?? []), token.text])].filter((item) => item !== newWord);
+        return { ...token, text: newWord, changed: !backToOriginal, changeType: token.changeType ?? 'synonym', alternatives };
+      }
+      // "a major" -> "an important": the article before the word has to follow it.
+      if (index === position - 1 && /^[a-z]/i.test(newWord)) {
+        const vowel = /^(?:[aeio]|u(?!ni|se|su|ti))/i.test(newWord);
+        return { ...token, text: token.text.replace(/\b(a)n?(\s+)$/i, (_, a: string, space: string) => `${a}${vowel ? 'n' : ''}${space}`) };
+      }
+      return token;
     });
-    const plainText = updatedTokens.map((t) => t.text).join('');
+    const plainText = updatedTokens.map((token) => token.text).join('');
+    const count = (value: string) => value.split(/\s+/).filter(Boolean).length;
+    const changed = updatedTokens.filter((token) => token.changed);
+    const changedWords = changed.reduce((total, token) => total + Math.max(1, Math.min(count(token.original ?? token.text), count(token.text))), 0);
     setResult({
       ...result,
       tokens: updatedTokens,
       plainText,
+      stats: {
+        ...result.stats,
+        paraphrasedWords: count(plainText),
+        characters: plainText.length,
+        changedCount: changed.length,
+        changePercentage: result.stats.originalWords ? Math.min(100, Math.round((100 * changedWords) / result.stats.originalWords)) : 0,
+      },
     });
     setActiveToken(null);
   };
@@ -1168,42 +1180,6 @@ export default function App() {
     }
   };
 
-  const runWritingAssistant = async () => {
-    if (!toolInput.trim()) return;
-    setToolLoading(true);
-    try {
-      const r = await fetch('/api/writing-assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: toolInput }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || 'Writing analysis failed.');
-      setAssistantResult(data);
-    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Writing analysis failed.'); }
-    finally {
-      setToolLoading(false);
-    }
-  };
-
-  const runGrammarCheck = async () => {
-    if (!toolInput.trim()) return;
-    setToolLoading(true);
-    try {
-      const r = await fetch('/api/grammar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: toolInput }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || 'Grammar check failed.');
-      setGrammarResult(data);
-    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Grammar check failed.'); }
-    finally {
-      setToolLoading(false);
-    }
-  };
-
   const runPlagiarismCheck = async () => {
     if (!toolInput.trim() || !plagiarismSourceText.trim()) return;
     setToolLoading(true); setPlagiarismResult(null); setUiNotice('');
@@ -1234,24 +1210,6 @@ export default function App() {
       setUiNotice('Translation completed.');
     } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Translation service is unavailable.'); }
     finally { setTranslationLoading(false); }
-  };
-
-  const runSummarize = async () => {
-    if (!toolInput.trim()) return;
-    setToolLoading(true);
-    try {
-      const r = await fetch('/api/summarize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: toolInput, length: summaryLength }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.detail || 'Summarization failed.');
-      setSummaryResult(data);
-    } catch (error) { setUiNotice(error instanceof Error ? error.message : 'Summarization failed.'); }
-    finally {
-      setToolLoading(false);
-    }
   };
 
   // Split the pasted text into plain and flagged runs so the backdrop can mark
@@ -1352,7 +1310,7 @@ export default function App() {
             <span className="truncate">{writerPillLabel}</span>
           </button>
           <button
-            onClick={() => setShowCompareModal(true)}
+            onClick={openCompare}
             className="hidden md:flex items-center gap-1.5 text-xs font-semibold text-[#FFF2BA] hover:text-white px-2.5 py-1.5 rounded-md hover:bg-white/10 transition cursor-pointer"
           >
             <Columns2 className="w-3.5 h-3.5" />
@@ -1406,7 +1364,7 @@ export default function App() {
                 Free Plan Active
               </div>
               <p className="text-[11px] leading-relaxed text-[#6B7280]">
-                All 10 paraphrasing modes & interactive synonyms enabled.
+                All paraphrasing modes and click-to-swap wording enabled.
               </p>
             </div>
           </div>
@@ -2251,158 +2209,11 @@ export default function App() {
               {translationResult && <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3"><div className="flex justify-between items-center"><h3 className="font-semibold text-sm">Translation</h3><button onClick={() => void copyText(translationResult)} className="text-xs font-semibold text-[#0F3C65]">Copy translation</button></div><textarea readOnly value={translationResult} className="w-full min-h-[190px] border border-[#E5E7EB] rounded-xl p-3 text-sm" /></div>}
             </div>
           ) : activeTool === 'Writing Assistant' ? (
-            <div className="max-w-5xl mx-auto space-y-4">
-              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm">
-                <h2 className="font-bold text-lg text-[#111827] flex items-center gap-2 mb-3">
-                  <Bot className="w-5 h-5 text-[#0F3C65]" />
-                  AI Writing Assistant
-                </h2>
-                <textarea
-                  value={toolInput}
-                  onChange={(e) => setToolInput(e.target.value)}
-                  placeholder="Enter your draft to get tone, clarity, and readability feedback..."
-                  className="w-full min-h-[180px] border border-[#E5E7EB] rounded-xl p-3 text-sm focus:outline-none focus:border-[#0F3C65]"
-                />
-                <div className="mt-3 flex justify-between">
-                  <UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} />
-                  <button
-                    onClick={runWritingAssistant}
-                    disabled={!toolInput.trim() || toolLoading}
-                    className="bg-[#0F3C65] hover:bg-[#0B2E4E] disabled:opacity-50 text-white text-sm font-semibold px-6 py-2 rounded-full transition cursor-pointer"
-                  >
-                    {toolLoading ? 'Analyzing...' : 'Analyze Writing'}
-                  </button>
-                </div>
-              </div>
-              {assistantResult && (
-                <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-4">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-                      <div className="text-xs text-[#6B7280]">Clarity Score</div>
-                      <div className="text-xl font-bold text-[#0F3C65]">{assistantResult.clarityScore}/100</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-                      <div className="text-xs text-[#6B7280]">Detected Tone</div>
-                      <div className="text-sm font-bold text-[#111827] mt-1">{assistantResult.tone}</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-                      <div className="text-xs text-[#6B7280]">Word Count</div>
-                      <div className="text-xl font-bold text-[#111827]">{assistantResult.wordCount}</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
-                      <div className="text-xs text-[#6B7280]">Reading Time</div>
-                      <div className="text-xl font-bold text-[#111827]">{assistantResult.readingTimeSec}s</div>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#6B7280] mb-2">Suggestions</div>
-                    <ul className="space-y-1.5">
-                      {assistantResult.suggestions.map((s, i) => (
-                        <li key={i} className="text-sm text-[#374151] bg-[#FFF2BA] px-3 py-2 rounded-lg">
-                          • {s}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              )}
-            </div>
+            <WritingAssistant text={toolInput} onText={loadToolText} onNotice={setUiNotice} language={language} onOpenGrammar={() => setActiveTool('Grammar Checker')} />
           ) : activeTool === 'Grammar Checker' ? (
-            <div className="max-w-5xl mx-auto space-y-4">
-              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm">
-                <h2 className="font-bold text-lg text-[#111827] flex items-center gap-2 mb-3">
-                  <CheckCircle2 className="w-5 h-5 text-[#0F3C65]" />
-                  Grammar Checker
-                </h2>
-                <textarea
-                  value={toolInput}
-                  onChange={(e) => setToolInput(e.target.value)}
-                  placeholder="Paste text to check for grammar, spelling, and spacing issues..."
-                  className="w-full min-h-[180px] border border-[#E5E7EB] rounded-xl p-3 text-sm focus:outline-none focus:border-[#0F3C65]"
-                />
-                <div className="mt-3 flex justify-between">
-                  <UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} />
-                  <button
-                    onClick={runGrammarCheck}
-                    disabled={!toolInput.trim() || toolLoading}
-                    className="bg-[#0F3C65] hover:bg-[#0B2E4E] disabled:opacity-50 text-white text-sm font-semibold px-6 py-2 rounded-full transition cursor-pointer"
-                  >
-                    {toolLoading ? 'Checking...' : 'Check Grammar'}
-                  </button>
-                </div>
-              </div>
-              {grammarResult && (
-                <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-[#111827]">
-                      {grammarResult.issueCount} {grammarResult.issueCount === 1 ? 'issue' : 'issues'} found
-                    </span>
-                    {grammarResult.issueCount > 0 && (
-                      <button
-                        onClick={() => setToolInput(grammarResult.corrected)}
-                        className="text-xs font-semibold bg-[#0F3C65] text-white px-4 py-1.5 rounded-full cursor-pointer"
-                      >
-                        Fix All
-                      </button>
-                    )}
-                  </div>
-                  {grammarResult.issues.map((iss, i) => (
-                    <div key={i} className="text-xs bg-[#FEF2F2] text-[#991B1B] px-3 py-2 rounded-lg">
-                      {iss.message}
-                    </div>
-                  ))}
-                  <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] text-sm text-[#1F2937]">
-                    {grammarResult.corrected}
-                  </div>
-                </div>
-              )}
-            </div>
+            <GrammarChecker text={toolInput} onText={loadToolText} onNotice={setUiNotice} language={language} />
           ) : activeTool === 'Summarizer' ? (
-            <div className="max-w-5xl mx-auto space-y-4">
-              <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm">
-                <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                  <h2 className="font-bold text-lg text-[#111827] flex items-center gap-2">
-                    <AlignLeft className="w-5 h-5 text-[#0F3C65]" />
-                    Summarizer
-                  </h2>
-                  <div className="flex items-center gap-1 bg-[#F3F4F6] p-1 rounded-full">
-                    {(['short', 'medium', 'detailed'] as const).map((len) => (
-                      <button
-                        key={len}
-                        onClick={() => setSummaryLength(len)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold capitalize cursor-pointer ${
-                          summaryLength === len ? 'bg-white text-[#0F3C65] shadow-xs' : 'text-[#6B7280]'
-                        }`}
-                      >
-                        {len}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <textarea
-                  value={toolInput}
-                  onChange={(e) => setToolInput(e.target.value)}
-                  placeholder="Paste an article or long text to summarize..."
-                  className="w-full min-h-[180px] border border-[#E5E7EB] rounded-xl p-3 text-sm focus:outline-none focus:border-[#0F3C65]"
-                />
-                <div className="mt-3 flex justify-between">
-                  <UploadDocButton onText={loadToolText} onNotice={setUiNotice} disabled={toolLoading} />
-                  <button
-                    onClick={runSummarize}
-                    disabled={!toolInput.trim() || toolLoading}
-                    className="bg-[#0F3C65] hover:bg-[#0B2E4E] disabled:opacity-50 text-white text-sm font-semibold px-6 py-2 rounded-full transition cursor-pointer"
-                  >
-                    {toolLoading ? 'Summarizing...' : 'Summarize'}
-                  </button>
-                </div>
-              </div>
-              {summaryResult && (
-                <div className="bg-white border border-[#E0E4E8] rounded-2xl p-5 shadow-sm space-y-3">
-                  <div className="text-xs font-semibold text-[#6B7280]">Summary</div>
-                  <p className="text-sm leading-relaxed text-[#1F2937]">{summaryResult.summary}</p>
-                </div>
-              )}
-            </div>
+            <Summarizer text={toolInput} onText={loadToolText} onNotice={setUiNotice} language={language} />
           ) : activeTool === 'Academic Studio' ? (
             <AcademicWorkspace />
           ) : activeTool === 'Operations' ? (
@@ -2642,15 +2453,16 @@ export default function App() {
                     <div className="flex-1 min-h-[280px] text-[15px] leading-relaxed text-[#1F2937] whitespace-pre-wrap">
                       {!result ? (
                         <span className="text-[#9CA3AF]">
-                          Your paraphrased text will appear here. Click any highlighted word to see synonyms.
+                          Your paraphrased text will appear here. Click any coloured or underlined wording to swap it or undo it.
                         </span>
                       ) : (
                         result.tokens.map((tok) => {
-                          if (!tok.changed || !showHighlights) {
+                          if (!showHighlights || !(tok.changed || tok.alternatives?.length)) {
                             return <span key={tok.id}>{tok.text}</span>;
                           }
-                          const colorClass =
-                            tok.changeType === 'synonym'
+                          const colorClass = !tok.changed
+                            ? 'hover:bg-[#F3F4F6] border-b border-dotted border-[#9CA3AF]'
+                            : tok.changeType === 'synonym'
                               ? 'text-[#D9534F] hover:bg-[#FDECEC] border-b border-dotted border-[#D9534F]'
                               : 'text-[#6C5CE7] hover:bg-[#F0EEFF] border-b border-dotted border-[#6C5CE7]';
                           return (
@@ -2661,7 +2473,7 @@ export default function App() {
                                 setActiveToken({ token: tok, rect });
                               }}
                               className={`cursor-pointer rounded-xs px-0.5 transition ${colorClass}`}
-                              title="Click for synonyms"
+                              title={tok.changed ? `Was: ${tok.original ?? ''}. Click to swap or undo.` : 'Click for other wordings'}
                             >
                               {tok.text}
                             </span>
@@ -2736,11 +2548,15 @@ export default function App() {
               <div className="flex items-center justify-center gap-6 text-xs text-[#6B7280] pt-1">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#D9534F]" />
-                  Changed Words (Click for synonyms)
+                  Changed word (click to swap or undo)
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#6C5CE7]" />
-                  Structural / Phrase Changes
+                  Changed phrase
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-4 border-b border-dotted border-[#6B7280]" />
+                  Unchanged, other wordings available
                 </span>
               </div>
             </div>
@@ -2763,7 +2579,7 @@ export default function App() {
             className="fixed z-50 w-52 bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-2"
           >
             <div className="text-[11px] font-semibold text-[#6B7280] px-2 py-1 border-b border-[#F3F4F6] flex items-center justify-between">
-              <span>Synonyms</span>
+              <span>Other wordings</span>
               <ChevronDown className="w-3 h-3" />
             </div>
             <div className="max-h-44 overflow-y-auto py-1 space-y-0.5">
@@ -2802,14 +2618,8 @@ export default function App() {
               </button>
             </div>
             <div className="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4">
-              {(['Standard', 'Fluency', 'Formal', 'Creative'] as ParaphraseMode[]).map((m) => {
-                const preview = paraphraseText(
-                  inputText || SAMPLE_TEXTS[0].text,
-                  m,
-                  synonymLevel,
-                  frozenWords,
-                  seedOffset
-                );
+              {!comparisons && <p className="text-sm text-[#6B7280]">Comparing modes…</p>}
+              {comparisons?.map(({ mode: m, plainText }) => {
                 return (
                   <div key={m} className="border border-[#E5E7EB] rounded-xl p-4 bg-[#FAFAFA]">
                     <div className="flex items-center justify-between mb-2">
@@ -2824,7 +2634,7 @@ export default function App() {
                         Use this mode
                       </button>
                     </div>
-                    <p className="text-xs leading-relaxed text-[#374151]">{preview.plainText}</p>
+                    <p className="text-xs leading-relaxed text-[#374151]">{plainText}</p>
                   </div>
                 );
               })}

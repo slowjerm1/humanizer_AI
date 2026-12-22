@@ -37,11 +37,13 @@ def test_similarity_reports_missing_extra():
 
 
 @pytest.mark.skipif(grammar.grammar_available(), reason="language-tool-python installed")
-def test_grammar_reports_missing_extra():
-    report = grammar.check_grammar(TEXT)
-    assert report["available"] is False
-    assert report["issue_count"] == 0
-    assert report["issues"] == []
+def test_grammar_falls_back_to_the_offline_proofreader():
+    report = grammar.check_grammar("He recieved the the letter.")
+    assert report["available"] is True
+    assert report["engine"] == "offline"
+    assert {"SPELLING", "REPEATED_WORD"} <= {issue["rule_id"] for issue in report["issues"]}
+    assert "pip install" in report["note"]
+    assert grammar.correct("He recieved the the letter.")["text"] == "He received the letter."
 
 
 @pytest.mark.skipif(synonyms.wordnet_available(), reason="WordNet corpus installed")

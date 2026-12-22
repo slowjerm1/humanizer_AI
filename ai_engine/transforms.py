@@ -18,7 +18,9 @@ import random
 import re
 from dataclasses import dataclass, field
 
+from ai_engine.proofreading_data import PAST_TO_PARTICIPLE, PLURALS, THIRD_TO_BASE
 from ai_engine.textutils import (
+    CLAUSE_VERBS,
     FUNCTION_WORDS,
     WORD_RE,
     Span,
@@ -127,18 +129,131 @@ def preserve_inflection(source: str, target: str, pos: str | None = None) -> str
         return target
     if pos in (None, "v"):
         if src.endswith("ing") and not tgt.endswith("ing"):
-            stem = tgt[:-1] if tgt.endswith("e") else tgt
-            if _needs_consonant_doubling(stem):
-                stem += stem[-1]
+            # A dropped silent "e" means the vowel is long, so nothing doubles:
+            # "like" -> "liking", not "likking".
+            if tgt.endswith("e") and not tgt.endswith(("ee", "oe", "ye")):
+                stem = tgt[:-1]
+            elif tgt.endswith("e"):
+                stem = tgt[:-1] if src.endswith("ed") else tgt
+            else:
+                stem = tgt + (tgt[-1] if _needs_consonant_doubling(tgt) else "")
             return stem + "ing"
         if src.endswith("ed") and not tgt.endswith(("ed", "ing")):
-            stem = tgt[:-1] if tgt.endswith("e") else tgt
-            if _needs_consonant_doubling(stem):
-                stem += stem[-1]
+            # A dropped silent "e" means the vowel is long, so nothing doubles:
+            # "like" -> "liking", not "likking".
+            if tgt.endswith("e") and not tgt.endswith(("ee", "oe", "ye")):
+                stem = tgt[:-1]
+            elif tgt.endswith("e"):
+                stem = tgt[:-1] if src.endswith("ed") else tgt
+            else:
+                stem = tgt + (tgt[-1] if _needs_consonant_doubling(tgt) else "")
             return stem + "ed"
     if src.endswith("s") and not src.endswith(("ss", "us", "is")) and not tgt.endswith("s"):
         return tgt + "s"
     return target
+
+
+# Words that are a noun or a verb depending on context. They are only swapped
+# when the word before them shows which one it is: "to use" may become "to
+# employ", but "the use of" must not become "the employ of".
+_NOUN_OR_VERB = frozenset({
+    "assist", "attempt", "check", "construct", "help", "highlight", "look at", "need", "permit",
+    "purchase", "select", "show", "start", "talk about", "try", "use",
+})
+_NOUN_OR_VERB_S = frozenset({"checks", "helps", "looks at", "needs", "shows", "starts",
+                             "talks about", "tries", "uses"})
+_VERB_LEFT = frozenset({
+    "to", "can", "could", "will", "would", "shall", "should", "must", "may", "might",
+    "we", "they", "you", "i", "not", "cannot", "don't", "didn't", "doesn't", "can't",
+    "won't", "couldn't", "shouldn't", "wouldn't", "did", "does",
+})
+_THIRD_PERSON_LEFT = frozenset({"it", "he", "she", "which", "who", "that"})
+_ARTICLES = frozenset({"a", "an", "the", "no"})
+_DEGREE = frozenset({"more", "most", "less", "least", "too", "as", "so"})
+_BE = frozenset({"is", "are", "was", "were", "be", "been", "being"})
+
+# word -> neighbours that rule the swap out, because the replacement does not fit
+# that construction ("more robust" -> "more strong", "took advantage of" -> "took
+# benefit of", "requires that" -> "needs that").
+_NOT_AFTER: dict[str, frozenset[str]] = {
+    "sufficient": _ARTICLES, "several": _ARTICLES,
+    "rapid": _DEGREE, "robust": _DEGREE, "difficult": _DEGREE, "big": _DEGREE,
+    "numerous": _DEGREE | _BE | frozenset({"the"}),
+    "advantage": frozenset({"take", "takes", "taking", "took", "taken", "full", "unfair"}),
+    "used": _ARTICLES,
+    "wrong": frozenset({"go", "goes", "going", "gone", "went", "do", "did", "wrong"}),
+}
+_NOT_BEFORE: dict[str, frozenset[str]] = {
+    "require": frozenset({"to", "that"}), "requires": frozenset({"to", "that"}),
+    "used": frozenset({"to"}), "demonstrated": frozenset({"by"}),
+    "advantage": frozenset({"over"}), "advantages": frozenset({"over"}),
+}
+# Fillers that change the claim when removed: "not really", "the very first".
+_FILLER_NOT_AFTER = frozenset({"not", "the", "no", "is not", "isn't", "wasn't", "aren't",
+                               "don't", "doesn't", "didn't", "can't", "cannot"})
+
+# Discourse markers are only markers when they open a sentence and take a comma.
+# Elsewhere the same words are ordinary grammar: "in addition to", "as a result of".
+_OPENER_ONLY = frozenset({
+    "additionally", "furthermore", "moreover", "in addition", "as a result",
+    "as a consequence", "consequently", "in conclusion", "first and foremost",
+    "needless to say",
+})
+# Private-use marker: "capitalise whatever comes next".
+_CAPITAL_NEXT = "\ue000"
+_CAPITAL_NEXT_RE = re.compile(_CAPITAL_NEXT + r"[\s\ue000]*(\w?)")
+_LAST_WORD_RE = re.compile(r"([A-Za-z]+(?:['’][A-Za-z]+)?)[ \t]+$")
+_NEXT_WORD_RE = re.compile(r"[ \t]+([A-Za-z]+(?:['’][A-Za-z]+)?)")
+
+
+def _left_word(text: str, start: int) -> str:
+    match = _LAST_WORD_RE.search(text[max(0, start - 40):start])
+    return match.group(1).lower().replace("’", "'") if match else ""
+
+
+def _right_word(text: str, end: int) -> str:
+    match = _NEXT_WORD_RE.match(text, end)
+    return match.group(1).lower().replace("’", "'") if match else ""
+
+
+def _at_sentence_start(text: str, start: int) -> bool:
+    prefix = text[:start].rstrip()
+    return not prefix or prefix[-1] in ".!?;"
+
+
+def swap_fits(text: str, start: int, end: int, source: str) -> bool:
+    """True when ``source`` is used in a way its replacement can also be used."""
+    word = source.lower()
+    left, right = _left_word(text, start), _right_word(text, end)
+    if word in _NOUN_OR_VERB and left not in _VERB_LEFT:
+        return False
+    if word in _NOUN_OR_VERB_S and left not in _THIRD_PERSON_LEFT:
+        return False
+    if left in _NOT_AFTER.get(word, ()):
+        return False
+    return right not in _NOT_BEFORE.get(word, ())
+
+
+# Openers that are safe to lower-case when a sentence is joined to another one.
+# Anything else might be a name ("London is ..."), so the caller leaves it alone.
+_LOWERABLE = FUNCTION_WORDS | frozenset({
+    "people", "many", "several", "some", "most", "students", "researchers", "children",
+    "users", "teachers", "workers", "families", "governments", "companies", "studies",
+    "research", "evidence", "education", "technology", "schools", "however",
+})
+
+
+def lower_opening(sentence: str) -> str | None:
+    """Lower-case a sentence's first word, or None when it may be a name."""
+    match = WORD_RE.match(sentence)
+    if not match:
+        return sentence
+    word = match.group()
+    if word == "I" or word.startswith(("I'", "I’")):
+        return sentence
+    if word.lower() not in _LOWERABLE:
+        return None
+    return sentence[:1].lower() + sentence[1:]
 
 
 def _record(changes: list[Change], transform: str, source: str, target: str) -> None:
@@ -167,10 +282,42 @@ class PhraseSubstitution(Transform):
         self.mapping = {key.lower(): value for key, value in mapping.items()}
         alternatives = sorted(self.mapping, key=len, reverse=True)
         pattern = "|".join(re.escape(item) for item in alternatives)
-        self.regex = re.compile(rf"(?<![A-Za-z0-9])({pattern})(?![A-Za-z0-9])", re.IGNORECASE)
+        self.regex = re.compile(
+            rf"(?<![A-Za-z0-9\-'’])({pattern})(?![A-Za-z0-9\-'’])", re.IGNORECASE
+        )
+
+    def _fits(self, text: str, match: re.Match[str]) -> bool:
+        """Reject matches where the words are not doing the job being replaced."""
+        source, start, end = match.group(1), match.start(1), match.end(1)
+        key = source.lower()
+        target = self.mapping.get(key, "")
+        if key in _OPENER_ONLY:
+            return text[end:end + 1] == "," and _at_sentence_start(text, start)
+        # "However, it" -> "But it" only works at the start of a sentence.
+        if key.endswith(",") and target and not target.endswith(","):
+            return _at_sentence_start(text, start)
+        if not target and _left_word(text, start) in _FILLER_NOT_AFTER:
+            return False
+        return swap_fits(text, start, end, source)
+
+    @staticmethod
+    def _removal(text: str, start: int, end: int) -> tuple[int, int, str]:
+        """Widen a deletion so it takes its own commas and spaces with it."""
+        opens = _at_sentence_start(text, start)
+        if text[end:end + 1] == ",":
+            if text[max(0, start - 2):start] == ", ":
+                return start - 2, end + 1, ""
+            end += 1
+        if text[end:end + 1] == " ":
+            end += 1
+        # The next word now opens the sentence. It is capitalised after every
+        # replacement is in, because the next phrase may be removed as well.
+        if opens and text[start:start + 1].isupper():
+            return start, end, _CAPITAL_NEXT
+        return start, end, ""
 
     def apply(self, text: str, rng: random.Random) -> TransformResult:
-        matches = list(self.regex.finditer(text))
+        matches = [match for match in self.regex.finditer(text) if self._fits(text, match)]
         chosen = set(take(len(matches), self.rate, rng))
         replacements: list[tuple[int, int, str]] = []
         changes: list[Change] = []
@@ -200,15 +347,24 @@ class PhraseSubstitution(Transform):
             if self.unique_targets and target:
                 used_targets.add(target.lower())
             start, end = match.start(1), match.end(1)
-            if not target and end < len(text) and text[end] == " ":
-                end += 1
-            replacements.append((start, end, target))
+            if target:
+                replacements.append((start, end, target))
+            else:
+                replacements.append(self._removal(text, start, end))
             _record(changes, self.name, source, target)
-        return TransformResult(normalize_spacing(replace_spans(text, replacements)), changes)
+        text = _CAPITAL_NEXT_RE.sub(
+            lambda match: match.group(1).upper(), replace_spans(text, replacements)
+        )
+        return TransformResult(normalize_spacing(text), changes)
 
 
 class LexicalSubstitution(Transform):
-    """Substitute words using the ASSET-derived human rewrite lexicon."""
+    """Substitute words from the checked rewrite lexicon.
+
+    Lexicon targets are stored in the exact form that fits ("developing" ->
+    "growing", never the stem), so they are inserted as they are. Adding an
+    ending here is what used to produce "developeding" and "sented".
+    """
 
     name = "lexical_substitution"
 
@@ -223,6 +379,7 @@ class LexicalSubstitution(Transform):
             for span in spans
             if self.lexicon.candidates(span.text)
             and not is_probable_proper_noun(text, span.start, span.text)
+            and swap_fits(text, span.start, span.end, span.text)
         ]
         # Indices address the candidate list, not the word list. Mixing the two
         # meant a substitution was only applied when a random candidate index
@@ -241,10 +398,6 @@ class LexicalSubstitution(Transform):
             target = self.lexicon.choose(span.text, rng)
             if not target:
                 continue
-            # Carry the source inflection over to the target: "initiatives" ->
-            # "efforts", "learning" -> "learning". This avoids "manys",
-            # "differents" and "learn".
-            target = preserve_inflection(span.text, target)
             # Skip swaps that only change inflection ("significant" -> "significants"
             # or a stem match), which read as errors rather than rewrites.
             if target.lower().rstrip("s") == span.text.lower().rstrip("s"):
@@ -446,6 +599,33 @@ class Contraction(PhraseSubstitution):
     def __init__(self, mapping: dict[str, str], rate: float) -> None:
         super().__init__("contraction", mapping, rate)
 
+    def _fits(self, text: str, match: re.Match[str]) -> bool:
+        # "Yes, it is." cannot become "Yes, it's."; only "n't" can end a clause.
+        if self.mapping[match.group(1).lower()].endswith("n't"):
+            return True
+        following = _right_word(text, match.end(1))
+        # "we have to" is not "we've to", and "you will not" is not "you'll not".
+        return bool(following) and following not in {"to", "not"}
+
+
+_FINITE_VERB_RE = re.compile(
+    r"\b(?:" + "|".join(CLAUSE_VERBS) + r"|\w{3,}ed|became|began|came|fell|found|gave|grew|"
+    r"held|kept|knew|led|left|lost|rose|saw|said|spent|took|went|wrote|need|want|believe)\b",
+    re.IGNORECASE,
+)
+
+
+PLURAL_NOUNS = frozenset(PLURALS.values())
+_FINITE_WORDS = (frozenset(CLAUSE_VERBS) | frozenset(PAST_TO_PARTICIPLE) | frozenset({
+    "need", "want", "believe", "think", "make", "use", "include", "show", "help", "require", "remain", "became", "came",
+    "fell", "found", "gave", "kept", "knew", "led", "left", "lost", "rose", "said", "took", "went",
+})) - {"been", "being", "be", "help", "need", "show", "use"}  # as often nouns as verbs
+
+
+def has_finite_verb(clause: str) -> bool:
+    """Small verb check used before moving a clause; not a parser."""
+    return bool(_FINITE_VERB_RE.search(clause))
+
 
 class SentenceRestructure(Transform):
     """Lead with the surrounding clause instead of the subject.
@@ -457,6 +637,15 @@ class SentenceRestructure(Transform):
 
     name = "sentence_restructure"
     CONJUNCTIONS = (" but ", " because ", " although ", " while ", " whereas ")
+    SUBJECT_STARTS = frozenset({
+        "the", "a", "an", "this", "these", "those", "it", "they", "we", "he", "she",
+        "there", "many", "some", "most", "its", "their", "our", "his", "her", "my",
+        "i", "you", "your", "people", "students",
+    })
+    SUBORDINATE_STARTS = (
+        "although", "though", "while", "whereas", "because", "since", "if", "when",
+        "unless", "not ", "neither", "either", "despite", "after", "before", "but",
+    )
 
     def __init__(self, rate: float, min_words: int = 12) -> None:
         super().__init__(rate)
@@ -464,26 +653,38 @@ class SentenceRestructure(Transform):
 
     def _restructure(self, sentence: str) -> str | None:
         body = sentence.rstrip()
-        terminal = body[-1] if body and body[-1] in ".!?" else ""
-        if terminal:
-            body = body[:-1]
+        if not body.endswith("."):
+            return None
+        body = body[:-1]
         lowered = body.lower()
-        for conjunction in self.CONJUNCTIONS:
-            index = lowered.find(conjunction)
-            if index == -1:
-                continue
-            head = body[:index].strip().rstrip(",;:")
-            tail = body[index + len(conjunction):].strip()
-            if len(head.split()) < 4 or len(tail.split()) < 4:
-                continue
-            if not tail[:1].isalpha():
-                continue
-            # "X but Y" -> "Although X, Y" keeps the causal/concessive link.
-            marker = {" but ": "Although ", " because ": "Because ", " although ": "Although ",
-                      " while ": "While ", " whereas ": "Whereas "}[conjunction]
-            head_lower = head[:1].lower() + head[1:]
-            return f"{marker}{head_lower}, {tail}{terminal or '.'}"
-        return None
+        # Moving a clause is only safe when there are exactly two of them. With
+        # more, or with "not only ... but", the link would attach to the wrong part.
+        found = [conjunction for conjunction in self.CONJUNCTIONS if conjunction in lowered]
+        if len(found) != 1 or lowered.count(found[0]) != 1 or "not only" in lowered:
+            return None
+        if lowered.startswith(self.SUBORDINATE_STARTS):
+            return None
+        conjunction = found[0]
+        index = lowered.find(conjunction)
+        head = body[:index].strip().rstrip(",;:")
+        tail = body[index + len(conjunction):].strip()
+        if any(mark in part for part in (head, tail) for mark in ",;:—"):
+            return None
+        if len(head.split()) < 4 or len(tail.split()) < 4:
+            return None
+        first = tail.split()[0].lower()
+        # "because of", "but also" and "while eating" are not clauses.
+        if first not in self.SUBJECT_STARTS or not has_finite_verb(tail):
+            return None
+        opening = lower_opening(head)
+        if opening is None:
+            return None
+        if conjunction == " but ":
+            # "X but Y" -> "Although X, Y" keeps Y as the main point.
+            return f"Although {opening}, {tail}."
+        # The clause that follows the conjunction keeps it: "X because Y" is
+        # "Because Y, X". Attaching it to X would swap cause and effect.
+        return f"{conjunction.strip().capitalize()} {tail}, {opening}."
 
     def apply(self, text: str, rng: random.Random) -> TransformResult:
         spans = sentence_spans(text)
@@ -506,7 +707,7 @@ class SentenceMerge(Transform):
     """Join short adjacent sentences to give text a smoother flow."""
 
     name = "sentence_merge"
-    LINKERS = (" and ", " — ")
+    LINKERS = (" and ", "; ")
     MARKER_OPENERS = (
         "also", "still", "even so", "that said", "however", "moreover",
         "furthermore", "notably", "consequently", "plus", "so", "thus",
@@ -546,14 +747,12 @@ class SentenceMerge(Transform):
             if index not in chosen:
                 continue
             linking = rng.choice(self.LINKERS)
-            right_text = right.text[:1].lower() + right.text[1:]
-            if linking == " and ":
-                merged = f"{left.text.rstrip('.?!')}{linking}{right_text}"
-            elif linking == " — ":
-                # Keep the left sentence's terminal punctuation: "done. — they".
-                merged = f"{left.text} {linking.strip()} {right_text}"
-            else:
-                merged = f"{left.text.rstrip('.?!')}{linking}{right_text}"
+            right_text = lower_opening(right.text)
+            # Only statements are joined; "?" and "!" would be lost, and a word
+            # that may be a name keeps its own sentence.
+            if right_text is None or not left.text.endswith("."):
+                continue
+            merged = f"{left.text[:-1]}{linking}{right_text}"
             replacements.append((left.start, right.end, merged))
             _record(changes, self.name, f"{left.text} {right.text}", merged)
         return TransformResult(replace_spans(text, replacements), changes)
@@ -564,6 +763,8 @@ class SentenceSplit(Transform):
 
     name = "sentence_split"
     DELIMITERS = ("; ", ", and ", ", but ", ", so ", ", yet ")
+    # Dropping "but" or "so" would drop the link between the two statements.
+    OPENERS = {", but ": "However, ", ", so ": "As a result, ", ", yet ": "Even so, "}
 
     def __init__(self, rate: float, min_words: int = 22) -> None:
         super().__init__(rate)
@@ -586,21 +787,25 @@ class SentenceSplit(Transform):
             return False
         return not _has_independent_clause(sentence, index)
 
+    # A new sentence needs its own subject and a finite verb close behind it:
+    # "and are black" or "and a device strapped to his back" cannot stand alone.
+    _SUBJECT = re.compile(
+        r"^(?:(?:on the other hand|in addition|for example|for instance|however|therefore|as a result), )?"
+        r"(?:i|we|you|he|she|it|they|this|that|these|those|there|the|a|an|its|their|his|her|our|your|my|some|many|most|"
+        r"several|all|each|every|no|people|students|(?-i:[A-Z⟦])\S*)(?=\s)", re.IGNORECASE)
+    _BREAKS_SUBJECT = frozenset({"who", "which", "that", "whose", "where", "when", "to", "and", "or"})
+
     def _has_clause(self, text: str) -> bool:
-        tokens = text.split()
-        if len(tokens) < 4:
+        opening = self._SUBJECT.match(text)
+        if not opening:
             return False
-        verbs = {
-            "is", "are", "was", "were", "has", "have", "had", "can", "could", "will",
-            "would", "should", "may", "might", "must", "do", "does", "did", "play",
-            "plays", "affect", "affects", "make", "makes", "provide", "provides",
-            "include", "includes", "shows", "show", "remains", "remain", "leads",
-            "lead", "helps", "help", "requires", "require", "means", "mean",
-        }
-        lowered = {token.strip(",.;:").lower() for token in tokens}
-        if lowered & verbs:
-            return True
-        return any(token.strip(",.;:").lower().endswith(("ed", "es", "s")) for token in tokens[1:])
+        for token in text[opening.end():].split()[:8]:
+            word = token.lower().replace("’", "'")
+            if word in _FINITE_WORDS or word.endswith("n't") or THIRD_TO_BASE.get(word) and word not in PLURAL_NOUNS:
+                return True
+            if word in self._BREAKS_SUBJECT or not word[-1:].isalpha() and not word.endswith("⟧"):
+                return False
+        return False
 
     def _split_point(self, sentence: str) -> int | None:
         best: int | None = None
@@ -615,7 +820,8 @@ class SentenceSplit(Transform):
                 left_words = len(sentence[:index].split())
                 right_words = len(sentence[index + len(delimiter):].split())
                 right_text = sentence[index + len(delimiter):].strip()
-                if self._in_serial_list(sentence, index):
+                paired = delimiter == ", but " and re.search(r"\bnot (?:only|just|merely)\b", sentence[:index], re.IGNORECASE)
+                if paired or self._in_serial_list(sentence, index):
                     start = index + 1
                     continue
                 if not self._has_clause(right_text):
@@ -652,7 +858,12 @@ class SentenceSplit(Transform):
             right = sentence[point + len(delimiter):].lstrip()
             if not left or not right:
                 continue
-            right = right[:1].upper() + right[1:]
+            opener = self.OPENERS.get(delimiter)
+            if opener:
+                lowered_right = lower_opening(right)
+                right = opener + (lowered_right if lowered_right is not None else right)
+            else:
+                right = right[:1].upper() + right[1:]
             if left[-1] not in ".!?":
                 left += "."
             replacement = f"{left} {right}"
@@ -665,7 +876,9 @@ class TransitionInsertion(Transform):
     """Add a restrained discourse marker to a small fraction of sentences."""
 
     name = "transition"
-    MARKERS = ("Also, ", "Still, ", "Even so, ", "That said, ", "At the same time, ")
+    # Additive only. A contrast marker ("Still,", "At the same time,") picked at
+    # random claims a disagreement between two sentences that may not exist.
+    MARKERS = ("Also, ",)
     # Markers already present in the text, plus common sentence adverbs. A
     # second marker produces lines like "Even so, so, the institution ...".
     EXISTING = (
@@ -687,6 +900,8 @@ class TransitionInsertion(Transform):
             span
             for index, span in enumerate(spans)
             if index > 0
+            # Nothing comes before the first sentence of a paragraph to add to.
+            and "\n" not in text[spans[index - 1].end:span.start]
             and not self._already_marked(span.text)
             and span.text[:1].isupper()
         ]
@@ -696,7 +911,10 @@ class TransitionInsertion(Transform):
         for index in sorted(chosen):
             span = eligible[index]
             marker = rng.choice(self.MARKERS)
-            replacement = marker + span.text[:1].lower() + span.text[1:]
+            opening = lower_opening(span.text)
+            if opening is None:
+                continue
+            replacement = marker + opening
             replacements.append((span.start, span.end, replacement))
             _record(changes, self.name, span.text[:40], marker.strip())
         return TransformResult(replace_spans(text, replacements), changes)
@@ -708,7 +926,6 @@ class ContextExpansion(Transform):
     name = "expand"
     FRAMES = (
         "In practical terms, ",
-        "To put this another way, ",
         "Seen in context, ",
         "From a practical standpoint, ",
     )
@@ -745,7 +962,10 @@ class ContextExpansion(Transform):
         for index in sorted(chosen):
             span = eligible[index]
             frame = rng.choice(self.FRAMES)
-            replacement = frame + span.text[:1].lower() + span.text[1:]
+            opening = lower_opening(span.text)
+            if opening is None:
+                continue
+            replacement = frame + opening
             replacements.append((span.start, span.end, replacement))
             _record(changes, self.name, span.text[:40], frame.strip())
         return TransformResult(replace_spans(text, replacements), changes)
