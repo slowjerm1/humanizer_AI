@@ -89,3 +89,24 @@ python training/scripts/evaluate_compact_detector.py --data DATASETS --work WORK
 ```
 
 Training takes about 50 minutes on two CPU cores.
+
+## Rewriting against the detector
+
+`ai_engine/refiner.py` goes through a text sentence by sentence. It lists the hand-checked wordings that fit, scores each with the built-in models, and keeps those that lower the score. An edit is dropped when it adds a grammar error or repeats a word. Citations, numbers and quotations are not touched. One request spends up to 60 seconds; a 1,050-word text was finished in our test and a 2,450-word one was not. The app says when part of a text was left.
+
+Measured on 112 AI-written texts of 90 to 300 words, all scoring 60% or more, that were not used to write the rules. "Before this change" is the last draft of the older rewriter.
+
+| Texts (16 each) | Original | Before this change | Now |
+| --- | --- | --- | --- |
+| Abstracts, GPT-3.5 | 89.9 | 84.8 | 47.7 |
+| College essays | 91.4 | 89.4 | 67.9 |
+| Llama 3 | 85.2 | 84.7 | 67.9 |
+| Gemini 1.5 | 87.0 | 85.4 | 74.0 |
+| GPT-4 | 87.2 | 86.8 | 74.6 |
+| Claude 3 and 3.5 | 89.9 | 89.8 | 82.4 |
+| GPT-4o | 90.8 | 90.3 | 86.4 |
+| **All** | **88.8** | **87.3** | **71.6** |
+
+Of the 112, 43 ended below 70% (5 before) and 14 below 45% (none before).
+
+The rewriter and the score use the same models, so these figures show how far the rules can move this detector. They say nothing about any other detector, and a low score does not show that a person wrote the text.

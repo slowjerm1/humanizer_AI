@@ -185,6 +185,11 @@ def _logit(text: str) -> tuple[float, int]:
         return _load().document_logit(text)
 
 
+def document_logit(text: str) -> float:
+    """Raw score for a text of any length."""
+    return _logit(text)[0]
+
+
 def score_text(text: str) -> dict[str, Any]:
     """AI probability from 0 to 100, or ``score: None`` with the reason."""
     result: dict[str, Any] = {"available": available(), "model": MODEL_ID, "score": None}

@@ -81,6 +81,7 @@ def test_document_spelling_is_kept(client):
 
 def test_sentence_that_cannot_be_fixed_is_reported(client, monkeypatch):
     monkeypatch.setattr(service, "_candidates", lambda *args: iter(()))
+    monkeypatch.setattr(service, "_improve_in_place", lambda text, *args: text)
     data = _rewrite(client, sentences=[3]).json()
     assert data["text"] == TEXT
     assert data["still_flagged"] == 1
@@ -94,7 +95,8 @@ def test_unsafe_candidates_are_never_used(client, monkeypatch):
         lambda *args: iter(["Students use these tools to do better in their academic work now."]),
     )
     data = _rewrite(client, sentences=[1]).json()
-    assert data["text"] == TEXT
+    assert "do better in their academic work" not in data["text"]
+    assert "(Smith, 2021)" in data["text"]
 
 
 def test_curated_rewrites_do_not_swap_words_blindly(engine):

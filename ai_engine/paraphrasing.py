@@ -64,11 +64,11 @@ RULES: list[Paraphrase] = []
 
 
 def _add(pattern: str, neutral: str = "", formal: str = "", simple: str = "", *, verb: bool = False,
-         not_after: str = "", not_before: str = "", only_after: str = "") -> None:
+         not_after: str = "", not_before: str = "", only_after: str = "", into: list[Paraphrase] | None = None) -> None:
     def split(value: str) -> tuple[str, ...]:
         return tuple(item.strip() for item in value.split("|") if item.strip())
 
-    RULES.append(Paraphrase(re.compile(rf"\b(?:{pattern})(?!['’\w-])", re.IGNORECASE), split(neutral), split(formal),
+    (RULES if into is None else into).append(Paraphrase(re.compile(rf"\b(?:{pattern})(?!['’\w-])", re.IGNORECASE), split(neutral), split(formal),
                             split(simple), verb, frozenset(not_after.split()), frozenset(not_before.split()),
                             frozenset(only_after.split())))
 
@@ -242,7 +242,7 @@ _add(r"perhaps", "maybe", "possibly", "maybe")
 _add(r"(?<=\bis )currently|(?<=\bare )currently", "now", "at present", "now")
 _add(r"at the moment(?=[.,;])", "right now", "at present", "now")
 _add(r"every day(?=[.,;])", "daily", "", "each day")
-_add(r"faster(?= (?:and|or)\b|[.,;])", "more quickly", "more rapidly", "", not_after="much even far the")
+_add(r"faster(?= (?:and|or)\b|[.,;])", "more quickly", "more rapidly", "", not_after="am is are was were be been being become became get got feel felt a much even far the")
 
 # --- linking phrases -------------------------------------------------------------
 _add(r"for example", "for instance", "", "")

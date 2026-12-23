@@ -326,7 +326,7 @@ class WritingEngine:
             transforms.append(SentenceMerge(max(rates["sentence_split"], 0.45)))
         elif rates["sentence_split"] > 0:
             transforms.append(SentenceSplit(rates["sentence_split"]))
-        if rates["transition"] > 0:
+        if rates["transition"] > 0 and not config.extra.get("no_added_openers"):
             transforms.append(TransitionInsertion(rates["transition"]))
         if policy["length_policy"] == "expand" and rates["expand"] > 0:
             transforms.append(ContextExpansion(rates["expand"]))

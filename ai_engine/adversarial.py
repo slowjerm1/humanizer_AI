@@ -1,42 +1,38 @@
-"""Detector-aware humanisation: rewrite until the local detector reads text as human.
+"""Detector-aware rewriting: keep the version the local detector rates lowest.
 
-The loop is bounded, deterministic and evidence-based:
+Each attempt rewrites the original text with the writing engine under another
+profile, then hands the draft to :class:`ai_engine.refiner.Refiner`, which tries
+hand-checked wordings one at a time and keeps those that lower the score. A
+version is only used when it passes the quality gate (citations, numbers and
+names kept, length in range, meaning close when the similarity extra is
+installed). The best one so far is returned, never simply the last one.
 
-  1. rewrite with the writing engine (human_written mode by default),
-  2. score with the detection engine,
-  3. if the AI probability is still above target, rewrite again with a stronger
-     profile (new seed, higher rewrite intensity, simpler register, shorter
-     sentences, more contractions),
-  4. keep the best candidate that still passes the quality gate (citations,
-     numbers and entities preserved; no catastrophic length change) and, when
-     installed, the semantic-similarity meaning guard,
-  5. stop when the target AI probability is reached, the text stops changing,
-     or the attempt budget runs out.
-
-Nothing here guarantees any third-party detector will agree: this optimises
-against this project's own local detector, which is the honest, verifiable
-target. Facts, numbers, citations and quotes are never altered by the engine.
+The score is this project's own detector, so a lower number shows that this
+detector was persuaded. Other detectors were not consulted and can disagree.
 """
 
 from __future__ import annotations
 
 import json
 import random
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ai_engine.config import RewriteLevel, WritingConfig, WritingMode
+from ai_engine.config import LanguageConvention, RewriteLevel, WritingConfig, WritingMode
 from ai_engine.engine import WritingEngine
 from ai_engine.quality import quality_check
+from ai_engine.refiner import Refiner, detector_measure
 from ai_engine.similarity import semantic_similarity, similarity_available
-from ai_engine.transforms import PhraseSubstitution
+from ai_engine.transforms import PhraseSubstitution, SpellingConvention
 from detection_engine.service import DetectionService
 
 # Thresholds kept conservative on purpose: a rewrite that destroys the meaning
 # to chase a lower score is not humanisation, so such candidates are rejected.
 MEANING_GUARD_MIN = 65.0  # semantic similarity floor (0-100), when the extra is installed
-QUALITY_FAIL_RATIO = 0.55  # output must stay within [45%, 220%] of input length
+QUALITY_FAIL_RATIO = 0.55  # output must stay within [55%, 182%] of input length
+TIME_BUDGET = 60.0  # seconds one request may spend on measured edits
 
 
 @dataclass
@@ -189,6 +185,7 @@ class HumanizerLoop:
         self.engine = engine
         self.detector = detector
         self.learned = learned or LearnedLexicon(Path("storage"))
+        self.refiner = Refiner(engine, detector_measure(detector))
 
     # -- rewriting ---------------------------------------------------------
     def _attempt_config(self, base: WritingConfig, attempt: int) -> WritingConfig:
@@ -207,8 +204,13 @@ class HumanizerLoop:
             preserve_technical_terms=base.preserve_technical_terms,
             seed=base.seed + attempt + 1,
             rewrite_level=RewriteLevel.MAX,
+            extra={**base.extra, "no_added_openers": True},
         )
-        if attempt % 3 == 1:
+        if base.mode in {WritingMode.ACADEMIC, WritingMode.FORMAL}:
+            # Formal text must not pick up casual wording to lower a score.
+            if attempt % 3:
+                config.mode = WritingMode.FLOWING
+        elif attempt % 3 == 1:
             config.mode = WritingMode.SIMPLE
         elif attempt % 3 == 2:
             config.mode = WritingMode.PARAPHRASE
@@ -230,6 +232,12 @@ class HumanizerLoop:
             output = substituted.text
         return output
 
+    def _spelled(self, text: str, config: WritingConfig) -> str:
+        """``text`` in the spelling the user chose; drafts taken from the original still need it."""
+        british = config.language == LanguageConvention.BRITISH_ENGLISH
+        table = self.engine.us_to_gb if british else self.engine.gb_to_us
+        return SpellingConvention(table, 1.0, "spelling").apply(text, random.Random(0)).text
+
     def _passes_gate(
         self,
         source: str,
@@ -250,6 +258,43 @@ class HumanizerLoop:
             return False, "meaning_guard_failed"
         return True, "ok"
 
+    def check(self, source: str, candidate: str) -> tuple[bool, str, dict[str, Any], float | None]:
+        """Whether ``candidate`` may replace ``source``, why not, and the evidence."""
+        quality = quality_check(source, candidate)
+        similarity = None
+        if similarity_available():
+            value = semantic_similarity(source, candidate).get("score")
+            similarity = None if value is None else round(value, 1)
+        passes, reason = self._passes_gate(source, candidate, quality, similarity)
+        return passes, reason, quality, similarity
+
+    def best_version(self, source: str, drafts: list[str], config: WritingConfig, target: float = 25.0,
+                     budget: float = TIME_BUDGET) -> tuple[str, float, bool]:
+        """The safe version of ``drafts`` with the lowest score, its score, and whether all of it was improved.
+
+        Drafts are improved with measured edits in the order given, so put the
+        preferred one first: the search stops once a version reaches ``target``.
+        """
+        best, best_score, complete = source, round(float(self.detector.score(source)), 2), True
+        deadline = time.monotonic() + budget
+        drafts = [draft for draft in dict.fromkeys(drafts) if draft.strip()]
+        for index, draft in enumerate(drafts):
+            left = deadline - time.monotonic()
+            # A text too long to finish once gains nothing from another draft.
+            if left <= 0 or index and not complete and best != source:
+                break
+            # Most of the time goes to the preferred draft; one finished version beats three half-done ones.
+            share = left if index == len(drafts) - 1 else 0.75 * left
+            refined = self.refiner.refine(draft, config, budget=share,
+                                          good_enough=lambda text: self.detector.score(text) <= target)
+            for candidate, finished in ((draft, False), (self._spelled(refined.text, config), refined.finished)):
+                score = round(float(self.detector.score(candidate)), 2)
+                if score < best_score and self.check(source, candidate)[0]:
+                    best, best_score, complete = candidate, score, finished
+            if best_score <= target:
+                break
+        return best, best_score, complete
+
     def humanize_until_human(
         self,
         text: str,
@@ -267,95 +312,86 @@ class HumanizerLoop:
 
         trail: list[HumanizedAttempt] = []
         best: HumanizeResult | None = None
-        current = text
         stop_reason = "attempt_budget_exhausted"
+
+        deadline = time.monotonic() + TIME_BUDGET
+        tried = {text}
 
         for attempt in range(max_attempts):
             attempt_config = self._attempt_config(config, attempt)
-            candidate = self._rewrite(current, attempt_config, attempt)
-            if candidate == current:
-                stop_reason = "no_change"
+            # Every attempt starts from the original, so that wording never drifts
+            # further from it with each try. The first one keeps the most of it.
+            draft = text if attempt == 0 else self._rewrite(text, attempt_config, attempt)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                stop_reason = "time_budget_exhausted"
                 break
+            candidate = self.refiner.refine(
+                draft,
+                config,
+                budget=left if attempt == max_attempts - 1 else 0.6 * left,
+                good_enough=lambda version: self.detector.score(version) <= target_ai_probability,
+            ).text
+            if candidate == text and attempt == 0:
+                candidate = self._rewrite(text, attempt_config, attempt)
+            candidate = self._spelled(candidate, config)
+            if candidate in tried:
+                if len(tried) == 1:
+                    stop_reason = "no_change"
+                continue
+            tried.add(candidate)
+            stop_reason = "attempt_budget_exhausted"
 
             ai_probability = round(float(self.detector.score(candidate)), 2)
-            quality = quality_check(text, candidate)
-            similarity_report = (
-                semantic_similarity(text, candidate) if similarity_available() else None
-            )
-            similarity = (
-                round(similarity_report["score"], 1)
-                if similarity_report and similarity_report.get("score") is not None
-                else None
-            )
-            passes, gate_reason = self._passes_gate(text, candidate, quality, similarity)
-
-            entry = HumanizedAttempt(
-                attempt=attempt + 1,
-                mode=attempt_config.mode.value,
-                rewrite_level=attempt_config.rewrite_level.value,
-                seed=attempt_config.seed,
-                text=candidate,
-                ai_probability=ai_probability,
-                quality_status=quality.get("summary", {}).get("status", "unknown"),
-                similarity=similarity,
-                changes=self._summarise_changes(text, candidate),
-                note="" if passes else f"rejected: {gate_reason}",
-            )
-
-            if passes:
-                current = candidate
-                trail.append(entry)
-                if best is None or ai_probability < best.ai_probability_after:
-                    best = HumanizeResult(
-                        original=text,
-                        text=candidate,
-                        ai_probability_before=before,
-                        ai_probability_after=ai_probability,
-                        target_ai_probability=target_ai_probability,
-                        attempts=list(trail),
-                        stop_reason="",
-                        quality=quality,
-                        changes=self._summarise_changes(text, candidate),
-                        used_learned_lexicon=len(self.learned.substitutions),
-                    )
-                if ai_probability <= target_ai_probability:
-                    stop_reason = "target_reached"
-                    break
-                continue
-
-            # Candidate failed the gate: record it, but do not adopt it; keep
-            # trying with a stronger profile on the next attempt.
-            if best is None:
-                best = HumanizeResult(
-                    original=text,
-                    text=current,
-                    ai_probability_before=before,
-                    ai_probability_after=ai_probability,
-                    target_ai_probability=target_ai_probability,
-                    attempts=[entry],
-                    stop_reason="",
-                    quality=quality,
-                    changes=[],
-                    used_learned_lexicon=0,
+            passes, gate_reason, quality, similarity = self.check(text, candidate)
+            trail.append(
+                HumanizedAttempt(
+                    attempt=attempt + 1,
+                    mode=attempt_config.mode.value,
+                    rewrite_level=attempt_config.rewrite_level.value,
+                    seed=attempt_config.seed,
+                    text=candidate,
+                    ai_probability=ai_probability,
+                    quality_status=quality.get("summary", {}).get("status", "unknown"),
+                    similarity=similarity,
+                    changes=self._summarise_changes(text, candidate),
+                    note="" if passes else f"rejected: {gate_reason}",
                 )
+            )
+            if not passes or ai_probability > (best.ai_probability_after if best else before):
+                continue
+            best = HumanizeResult(
+                original=text,
+                text=candidate,
+                ai_probability_before=before,
+                ai_probability_after=ai_probability,
+                target_ai_probability=target_ai_probability,
+                quality=quality,
+                changes=self._summarise_changes(text, candidate),
+                used_learned_lexicon=len(self.learned.substitutions) if attempt else 0,
+            )
+            if ai_probability <= target_ai_probability:
+                stop_reason = "target_reached"
+                break
 
         if best is None:
-            # Every attempt was rejected: return the input unchanged, honestly.
+            # Nothing was both safe and better: return the input unchanged.
             best = HumanizeResult(
                 original=text,
                 text=text,
                 ai_probability_before=before,
                 ai_probability_after=before,
                 target_ai_probability=target_ai_probability,
-                attempts=[],
-                stop_reason="all_attempts_rejected",
                 quality=quality_check(text, text),
                 changes=[],
                 used_learned_lexicon=0,
             )
 
-        best.stop_reason = stop_reason or best.stop_reason
-        best.text = current if stop_reason == "target_reached" else best.text
+            if trail:
+                stop_reason = "all_attempts_rejected"
+
+        best.attempts = trail
+        best.stop_reason = stop_reason
         return best
 
     def _summarise_changes(self, source: str, candidate: str) -> list[dict]:

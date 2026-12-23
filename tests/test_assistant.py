@@ -54,12 +54,13 @@ def test_coach_improves_audit_and_preserves_facts(client):
     assert response.status_code == 200
     body = response.json()
     assert body["attempts"]
+    assert body["final"]["detector_score"] <= body["source"]["detector_score"]
     assert body["final"]["readiness"]["high_count"] <= body["source"]["readiness"]["high_count"]
     # Numbers and proper nouns survive the loop.
     for token in ("Earth", "temperature", "warming"):
         assert token in body["final"]["text"]
     assert body["stop_reason"] in {"clean", "no_change", "no_further_action", "attempt_budget_exhausted"}
-    assert any("not a particular score" in caveat for caveat in body["caveats"])
+    assert any("Other detectors were not checked" in caveat for caveat in body["caveats"])
 
 
 def test_coach_does_not_invent_facts(client):

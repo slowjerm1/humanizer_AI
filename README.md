@@ -22,7 +22,7 @@ A local-first writing workspace: check text for AI-sounding sentences, rewrite t
 |---|---|
 | **Paraphraser** | Rewrites text in 13 modes and highlights every change. Click a word to swap it or bring the original back, freeze words you want kept, and compare four modes side by side |
 | **AI Detector** | Scores the text, marks AI-like sentences in red, and rewrites the ones you select |
-| **Humanizer Flow** | Rewrites a whole draft, checks it again, and repeats if needed |
+| **Humanizer Flow** | Rewrites a whole draft, tests each change against the built-in detector, and returns the version with the lowest score |
 | **Academic Studio** | Proofreading, outlines, abstracts, research questions, critique, citation checks, document library and readability figures |
 | **Writing Assistant** | Scores correctness, clarity, concision and variety for general, academic or business readers, then lists what to improve, most useful first |
 | **Grammar Checker** | Finds spelling, grammar, word-choice, punctuation and style problems, explains each one, and fixes them one at a time or all at once. Works offline |
@@ -162,7 +162,9 @@ The browser talks to Vite on port **5173**. Vite proxies `/api/v1/*` routes to F
 
 ## Language models
 
-The built-in writer needs no model or internet connection. It works from hand-checked word and phrase rules, so its changes are modest. Always read the result. A language model gives more natural rewrites.
+The built-in writer needs no model or internet connection. It works from hand-checked word and phrase rules, so the sentences keep their shape and the text still needs your own voice. Always read the result. A language model gives more natural rewrites.
+
+**Rewrite to Humanize** tries the rules one at a time and keeps those that lower the built-in detector's score. On 112 AI-written texts kept out of the tuning, the average score fell from 88.8% to 71.6%; 43 ended below 70% and 14 below 45%. Results vary a lot: abstracts fell to 48%, GPT-4o texts only to 86%. This is one detector's opinion. Other detectors were not tested and can disagree. Details are in [docs/DETECTION.md](docs/DETECTION.md#rewriting-against-the-detector).
 
 Copy `.env.example` to `.env`, set what you need, and restart the app. Choose the model from the button at the top of the page.
 

@@ -581,6 +581,7 @@ export default function App() {
     semantic: { available: boolean; score: number | null; verdict: string | null } | null;
     grammar: { available: boolean; issueCount: number } | null;
     perplexity: { before: number | null; after: number | null } | null;
+    complete: boolean;
   } | null>(null);
   const [feedbackState, setFeedbackState] = useState<{ busy: boolean; message?: string }>({ busy: false });
   const [feedbackStats, setFeedbackStats] = useState<{
@@ -1174,6 +1175,7 @@ export default function App() {
               ? null
               : Number(finalBlock.perplexity.perplexity),
         },
+        complete: finalBlock.complete !== false,
       });
     } catch (error) {
       setUiNotice(error instanceof Error ? error.message : 'Humanize and review failed. Check that the Python API is running.');
@@ -2133,7 +2135,9 @@ export default function App() {
                                 <div className="mt-1 flex items-start gap-1.5 text-[11px] font-semibold text-[#B45309]">
                                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                   The whole text still {lastRewriteDelta.after >= 70 ? 'reads as AI-generated' : 'could be either'}.
-                                  Swapping words changes this score little; rewrite the main points in your own words.
+                                  {lastRewriteDelta.complete
+                                    ? 'This is the best version found. To go further, rewrite the main points in your own words.'
+                                    : 'The text is long, so part of it was not improved. Rewrite it in smaller parts.'}
                                 </div>
                               )}
                               <div className="mt-1 truncate text-[10px] text-[#6B7280]">

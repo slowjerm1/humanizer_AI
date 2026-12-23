@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from datetime import datetime, timezone
 from typing import Any
 
 from ai_engine.textutils import Span, sentence_spans
+from detection_engine import compact_transformer
 from detection_engine.attribution_model import AttributionModel, load_attribution_model
 from detection_engine.benchmark import benchmark_summary
 from detection_engine.built_in import load_built_in
@@ -156,6 +158,20 @@ class DetectionService:
     def score(self, text: str) -> float:
         """The same number ``analyse`` reports, without the explanation."""
         return self._combine(text, self._base_score(text), self._transformer(text))[0]
+
+    def log_odds(self, text: str) -> float:
+        """The score as an open-ended number, for comparing two wordings of a passage.
+
+        Percentages flatten out near 100, where a real improvement would round to
+        nothing. Unlike ``score`` this also reads short passages with the transformer,
+        so that a wording that is one word shorter is not judged by another model.
+        """
+        if self.built_in and self.use_transformer and compact_transformer.available():
+            return self.built_in.logit(self.trained.logit(text), compact_transformer.document_logit(text))
+        if self.built_in:
+            return self.built_in.logit(self.trained.logit(text), None)
+        share = min(0.9999, max(0.0001, self._base_score(text) / 100.0))
+        return math.log(share / (1.0 - share))
 
     def calibration_status(self, built_in_used: bool = True) -> dict[str, Any]:
         if self.calibration:

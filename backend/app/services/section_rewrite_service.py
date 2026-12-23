@@ -5,6 +5,8 @@ first and always in the requested style, and the first one the detector labels
 human is kept, so the text changes no more than it has to. Candidates that lose
 a number or citation, or change the length too much, are never used. When no
 candidate passes, the best improvement is kept and reported as still flagged.
+The chosen sentences are then improved once more with measured edits, judged in
+their surroundings, so that the score of the whole text falls too.
 
 The score is this project's own detector. It says nothing certain about who
 wrote the text, or about what any other detector will report.
@@ -20,17 +22,26 @@ from dataclasses import replace
 from ai_engine import resources
 from ai_engine.config import LanguageConvention, RewriteLevel, WritingConfig, WritingMode
 from ai_engine.quality import quality_check
+from ai_engine.refiner import Refiner, detector_measure
 from ai_engine.similarity import semantic_similarity, similarity_available
+from ai_engine.textutils import Span
 from backend.app.core.config import settings
 from backend.app.schemas.models import RewriteSectionsRequest
 from backend.app.services import prompt_service
-from backend.app.services.model_service import get_engine, get_ollama_adapter, get_writer_chain
+from backend.app.services.model_service import (
+    get_detector,
+    get_engine,
+    get_ollama_adapter,
+    get_writer_chain,
+)
 from detection_engine.heuristics import score_sentence
 from detection_engine.service import passage_spans
 
 logger = logging.getLogger(__name__)
 
 LLM_ATTEMPTS = 3
+MEASURED_SECONDS = 25.0
+READS_AS_AI = 45.0  # the whole text; below this the detector reports it as human
 MIN_SIMILARITY = 65.0
 LENGTH_RATIO = (0.45, 2.2)
 
@@ -174,6 +185,63 @@ def _rewrite_sentence(original: str, config: WritingConfig, writer: _Writer) -> 
     }
 
 
+def _improve_in_place(text: str, spans: list[Span], results: list[dict], config: WritingConfig) -> str:
+    """Lower the score of the whole text by editing only the chosen sentences."""
+    detector = get_detector()
+    # A sentence can look fine by itself in a text that reads as AI. The user picked
+    # it, so work on it too, unless there is nothing left to bring down.
+    everything = detector.score(text) >= READS_AS_AI
+    flagged = {item["index"]: item for item in results if everything or item["changed"] or not item["reads_human"]}
+    if not flagged:
+        return text
+    refiner = Refiner(get_engine(), detector_measure(detector))
+    refined = refiner.refine(text, config, only=set(flagged), budget=MEASURED_SECONDS / 2, spans=spans)
+    pieces, cursor = [], 0
+    for index, (span, sentence) in enumerate(zip(spans, refined.sentences, strict=True)):
+        item = flagged.get(index)
+        if item and sentence != span.text:
+            after = score_sentence(sentence)
+            human = after["label"] == "human"
+            if (item["reads_human"] and not human) or not _is_safe(item["original"], sentence):
+                sentence = span.text
+            else:
+                item.update(rewritten=sentence, score_after=float(after["score"]), reads_human=human, changed=True)
+        pieces += [text[cursor : span.start], sentence]
+        cursor = span.end
+    return "".join(pieces) + text[cursor:]
+
+
+def _with_drafts(text: str, spans: list[Span], results: list[dict]) -> tuple[str, list[Span]]:
+    rewritten = {item["index"]: item["rewritten"] for item in results}
+    output, moved, cursor = "", [], 0
+    for index, span in enumerate(spans):
+        output += text[cursor : span.start]
+        start, cursor = len(output), span.end
+        output += rewritten.get(index, span.text)
+        moved.append(Span(start, len(output), output[start:]))
+    return output + text[cursor:], moved
+
+
+def _best_in_place(text: str, spans: list[Span], results: list[dict], config: WritingConfig, keep_drafts: bool) -> tuple[str, list[dict]]:
+    """Improve the drafts, and the user's own sentences as well, and keep the better text.
+
+    A language model's drafts are kept as the starting point: the user chose that writer.
+    """
+    versions = []
+    for own_words in (False,) if keep_drafts else (False, True):
+        items = [dict(item) for item in results]
+        if own_words:
+            for item in items:
+                before = score_sentence(item["original"])
+                item.update(rewritten=item["original"], score_after=item["score_before"], changed=False, reads_human=before["label"] == "human")
+        draft, moved = _with_drafts(text, spans, items)
+        improved = _improve_in_place(draft, moved, items, config)
+        flagged = sum(not item["reads_human"] for item in items)
+        versions.append((flagged, get_detector().score(improved), len(versions), improved, items))
+    _, _, _, best, items = min(versions)
+    return best, items
+
+
 def rewrite_sections(request: RewriteSectionsRequest) -> dict:
     spans = passage_spans(request.text)
     chosen = sorted(set(request.sentences))
@@ -186,20 +254,12 @@ def rewrite_sections(request: RewriteSectionsRequest) -> dict:
         config.extra.update(prompt_instruction=instruction, prompt_version=version)
     writer = _Writer(request)
 
-    pieces: list[str] = []
-    results: list[dict] = []
-    cursor = 0
-    for index in chosen:
-        span = spans[index]
-        result = _rewrite_sentence(span.text, config, writer)
-        results.append({"index": index, **result})
-        pieces += [request.text[cursor : span.start], result["rewritten"]]
-        cursor = span.end
-    pieces.append(request.text[cursor:])
+    results = [{"index": index, **_rewrite_sentence(spans[index].text, config, writer)} for index in chosen]
+    text, results = _best_in_place(request.text, spans, results, config, keep_drafts=bool(writer.used))
 
     still_flagged = sum(not item["reads_human"] for item in results)
     return {
-        "text": "".join(pieces),
+        "text": text,
         "mode": config.mode.value,
         "sentences": results,
         "reads_human": len(results) - still_flagged,

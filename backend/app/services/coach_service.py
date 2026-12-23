@@ -1,33 +1,33 @@
-"""Rewrite-and-verify: the human-in-the-loop loop competitors call "auto-fix".
+"""Rewrite and check: what "Rewrite to Humanize" runs.
 
-The loop is deliberately evidence-based and bounded:
+1. rewrite with the requested mode and audit the result,
+2. while clear problems remain, rewrite again with a mode chosen for them, up to
+   the attempt budget,
+3. improve each draft with measured edits (:mod:`ai_engine.refiner`) and return
+   the safe version that this project's own detector rates lowest.
 
-1. rewrite with the requested mode,
-2. re-audit the result,
-3. if high-severity findings remain, rewrite again with a mode chosen for the
-   remaining problem,
-4. stop when the audit is clean, the text stops changing, or the attempt budget
-   runs out.
-
-Each attempt reports *observable* properties (formulaic phrases, rhythm, edits
-applied), never a promise that a third-party detector will report a given score.
-Detector-style scores are optional context, not an optimisation target.
+The reply reports what can be observed: the audit, the edits and the local score
+before and after. Other detectors are not consulted and can disagree.
 """
 
 from __future__ import annotations
 
 import difflib
+from dataclasses import replace
 
+from ai_engine.adversarial import HumanizerLoop, LearnedLexicon
 from ai_engine.config import RewriteLevel, WritingConfig
 from ai_engine.grammar import check_grammar
 from ai_engine.readiness import readiness_audit
 from ai_engine.similarity import semantic_similarity
+from backend.app.core.config import settings
 from backend.app.schemas.models import CoachRequest
 from backend.app.services import writing_service
-from backend.app.services.model_service import get_detector
+from backend.app.services.model_service import get_detector, get_engine
 from detection_engine.perplexity import compute_perplexity
 
 MAX_ATTEMPTS = 4
+TARGET_SCORE = 25.0  # stop looking for a better version below this
 
 # Which mode to try when a particular problem survives the first pass.
 FOLLOW_UP = {
@@ -133,6 +133,20 @@ def coach(request: CoachRequest) -> dict:
     else:
         pass
 
+    # The last draft is not always the best one, and wording picked without looking
+    # at the detector rarely moves it. Improve every draft and keep the best.
+    config = request.to_write_request(source, request.mode.value).to_config()
+    drafts = [attempt["text"] for attempt in attempts]
+    if not (writer_info.get("used_local_llm") or writer_info.get("used_cloud_llm")):
+        # The rules alone keep most of the meaning when they start from the user's own text.
+        thorough = [
+            replace(config, seed=config.seed + seed, rewrite_level=RewriteLevel.MAX, extra={**config.extra, "no_added_openers": True})
+            for seed in range(2)
+        ]
+        drafts = [source, *(get_engine().process(source, item).text for item in thorough)]
+    loop = HumanizerLoop(get_engine(), detector, LearnedLexicon(settings.storage_dir))
+    current, final_score, complete = loop.best_version(source, drafts, config, target=TARGET_SCORE)
+
     final_audit = readiness_audit(current)
     return {
         "source": {
@@ -142,7 +156,8 @@ def coach(request: CoachRequest) -> dict:
         },
         "final": {
             "text": current,
-            "detector_score": round(float(detector.score(current)), 2),
+            "detector_score": final_score,
+            "complete": complete,
             "readiness": final_audit,
             "similarity_to_source": _similarity(source, current),
             "semantic": semantic_similarity(source, current),
@@ -153,8 +168,9 @@ def coach(request: CoachRequest) -> dict:
         "writer": writer_info,
         "stop_reason": stop_reason,
         "caveats": [
-            "Detector-style scores are local heuristic estimates; other tools will disagree.",
-            "The goal is natural, accurate prose, not a particular score from a particular product.",
+            "The version kept is the one this app's own detector rates lowest. Other detectors were not checked and can disagree.",
+            "A lower score does not show who wrote the text. Read the result before you use it.",
+            *([] if complete else ["The text is long, so not every sentence was improved in the time allowed. Rewrite it in parts for a better result."]),
             "Facts, numbers, citations and quotes are preserved; nothing is invented.",
             "Semantic similarity measures wording drift between the source and the result, not factual accuracy.",
             "Perplexity and grammar figures come from local open-source models and are advisory, not verdicts.",

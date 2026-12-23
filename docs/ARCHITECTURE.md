@@ -33,6 +33,7 @@ This means:
 The writing engine is deterministic and data-driven:
 
 - **Phrase simplification** — curated formulaic-to-natural mappings.
+- **Measured edits** (`ai_engine/refiner.py`, `plain_wording.py`): each hand-checked wording is scored in its sentence by the built-in detector and kept only if it helps and adds no grammar error. `/coach`, `/undetectable` and `/rewrite/sections` use it.
 - **Lexical substitution** — a hand-checked word list. Substitutions learned from ASSET are off by default because many are wrong out of context; set `HUMANISEAI_LEARNED_LEXICON=1` to add them.
 - **Context paraphrases** — `ai_engine/paraphrasing.py` offers a phrase only where the surrounding words make the swap safe ("we need to", but not "the need to").
 - **Sentence splitting** — rule-based splitting at semicolons and coordinating conjunctions.
@@ -43,7 +44,7 @@ Every transform is seeded (`seed:transform-name`), so a saved configuration repr
 
 ### 3. Detection is independent and honest
 
-Detection never participates in writing. It extracts linguistic features, computes an interpretable heuristic score, and reports uncertainty. An optional scikit-learn classifier can replace the heuristic when the user supplies labelled data; the same feature extractor is used for training and inference, avoiding training/serving skew.
+The detector knows nothing about the writer, and a user can check text without rewriting it. The rewriter does consult the detector: measured edits are chosen by its score, so a score after rewriting is not independent evidence. Detection extracts linguistic features, computes an interpretable heuristic score, and reports uncertainty. An optional scikit-learn classifier can replace the heuristic when the user supplies labelled data; the same feature extractor is used for training and inference, avoiding training/serving skew.
 
 The report explicitly states that results are probabilistic and not proof of authorship.
 

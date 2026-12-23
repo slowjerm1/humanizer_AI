@@ -244,10 +244,11 @@ _LOWERABLE = FUNCTION_WORDS | frozenset({
 
 
 def lower_opening(sentence: str) -> str | None:
-    """Lower-case a sentence's first word, or None when it may be a name."""
+    """Lower-case a sentence's first word, or None when it cannot be run on."""
     match = WORD_RE.match(sentence)
     if not match:
-        return sentence
+        # A quotation keeps its own sentence; a number needs no change.
+        return None if sentence[:1] in "\"“‘'(" else sentence
     word = match.group()
     if word == "I" or word.startswith(("I'", "I’")):
         return sentence
@@ -568,6 +569,8 @@ class ArticleAgreement(Transform):
         "universal", "useful", "usual", "usually", "european", "one", "once",
         "ubiquitous", "utensil", "eulogy", "ewe",
     }
+    # "a universe", "a used car", "a European": the first sound is "y" or "w".
+    YOU_SOUND_RE = re.compile(r"uni(?:[vtfqoc]|sex|lat)|us(?:e|a[bg]|u)|eu|ubiq|uten|uter|urani|one$|once$|one-")
     CONSONANT_SOUND_EXCEPTIONS = {
         "hour", "hours", "honest", "honestly", "honour", "honor", "heir",
         "x-ray", "mba", "faq", "sos",
@@ -580,7 +583,7 @@ class ArticleAgreement(Transform):
             article, word = match.group(1), match.group(2)
             lower = word.lower()
             needs_an = lower[0] in "aeiou"
-            if lower in self.VOWEL_SOUND_EXCEPTIONS or lower.split("-")[0] in self.VOWEL_SOUND_EXCEPTIONS:
+            if lower in self.VOWEL_SOUND_EXCEPTIONS or lower.split("-")[0] in self.VOWEL_SOUND_EXCEPTIONS or self.YOU_SOUND_RE.match(lower):
                 needs_an = False
             if lower in self.CONSONANT_SOUND_EXCEPTIONS:
                 needs_an = True
@@ -595,6 +598,14 @@ class ArticleAgreement(Transform):
         return TransformResult(replace_spans(text, replacements), changes)
 
 
+_PARTICIPLE_RE = re.compile(
+    r"\s+(?:(?:not|never|already|just|also|always|recently|only|even|often|long|since|now|[a-z]+ly) )*(?:"
+    + "|".join(sorted(set(PAST_TO_PARTICIPLE.values()))) + r"|[a-z]{2,}ed|become|come|run|built|bought|brought|caught|cut|dealt|felt|found|"
+    r"fought|heard|held|kept|led|left|lost|made|meant|met|paid|put|read|said|sat|sent|set|shown|sold|spent|stood|taught|told|thought|"
+    r"understood|won|got|had)\b"
+)
+
+
 class Contraction(PhraseSubstitution):
     def __init__(self, mapping: dict[str, str], rate: float) -> None:
         super().__init__("contraction", mapping, rate)
@@ -604,6 +615,9 @@ class Contraction(PhraseSubstitution):
         if self.mapping[match.group(1).lower()].endswith("n't"):
             return True
         following = _right_word(text, match.end(1))
+        # "I had a cat" is not "I'd a cat": only the helping verb contracts.
+        if match.group(1).lower().endswith((" had", " have", " has")) and not _PARTICIPLE_RE.match(text, match.end(1)):
+            return False
         # "we have to" is not "we've to", and "you will not" is not "you'll not".
         return bool(following) and following not in {"to", "not"}
 
@@ -671,6 +685,9 @@ class SentenceRestructure(Transform):
         if any(mark in part for part in (head, tail) for mark in ",;:—"):
             return None
         if len(head.split()) < 4 or len(tail.split()) < 4:
+            return None
+        # "The reason she left was because ..." needs the clause where it is.
+        if re.search(r"\breasons?\b", head, re.IGNORECASE) or re.search(r"\b(?:is|are|was|were|be)$", head, re.IGNORECASE):
             return None
         first = tail.split()[0].lower()
         # "because of", "but also" and "while eating" are not clauses.
@@ -824,7 +841,8 @@ class SentenceSplit(Transform):
                 if paired or self._in_serial_list(sentence, index):
                     start = index + 1
                     continue
-                if not self._has_clause(right_text):
+                # "Issues such as privacy, bias, and the loss of ... must" is one clause.
+                if not self._has_clause(right_text) or not has_finite_verb(sentence[:index]):
                     start = index + 1
                     continue
                 if left_words >= 5 and right_words >= 4:
