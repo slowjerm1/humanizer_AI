@@ -6,7 +6,7 @@ from sources that actually measure their own way:
 * **local** - an open-source Hugging Face transformer detector that runs offline
   on this machine. No API key is needed and no text leaves the machine. It is
   optional: it activates automatically once ``transformers`` and ``torch`` are
-  installed (``pip install 'humaniseai[hf]'``).
+  installed (``pip install -e '.[hf]'``).
 * **api** - third-party detector APIs that activate only when the matching API
   key environment variable is set. GPTZero and Sapling endpoints below are the
   documented public contracts.
@@ -24,19 +24,19 @@ import os
 import urllib.error
 import urllib.request
 
-from ai_engine.memory import available_memory_mb, has_free_memory
+from ai_engine.memory import has_free_memory
+from detection_engine.isolated import call, requirement, shortage_note
+from detection_engine.model_store import explain_error, pending_note
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "HumaniseAI/0.1 (+https://local.humaniseai)"
 
-# The optional local HF detector is a ~0.5B-parameter model; loading it (plus
-# torch) needs a lot of RAM, and the native allocator can abort the whole
-# process when there is not enough. Below this much free RAM it is skipped with
-# an explanatory result instead of risking the server.
-REQUIRED_MEMORY_MB = 3500
+# File size of the default detector in MB (RoBERTa-base, 125M parameters). When
+# it does not fit in free memory it is skipped with an explanation.
+HF_MODEL_MB = 500
 
-# Default open-source detector. Small (~0.5B params) and CPU-friendly.
+# Default open-source detector. CPU-friendly.
 DEFAULT_HF_MODEL = os.environ.get(
     "HUMANISEAI_HF_DETECTOR_MODEL", "Hello-SimpleAI/chatgpt-detector-roberta"
 )
@@ -69,7 +69,7 @@ def detector_catalogue() -> list[dict]:
             "model": DEFAULT_HF_MODEL,
             "private": True,
             "note": (
-                "Runs offline on this machine. Enable with: pip install 'humaniseai[hf]'; "
+                "Runs offline on this machine. Enable with: pip install -e '.[hf]'; "
                 "override the model with HUMANISEAI_HF_DETECTOR_MODEL."
             ),
         },
@@ -123,41 +123,36 @@ def run_local_hf(text: str, model: str | None = None) -> dict:
     provider = next(entry for entry in detector_catalogue() if entry["id"] == "local_hf")
     if not hf_installed():
         return _result(
-            provider, False, error="transformers/torch not installed (pip install 'humaniseai[hf]')"
+            provider, False, error="transformers/torch not installed (pip install -e '.[hf]')"
         )
-    global _HF_PIPELINE
+    name = model or DEFAULT_HF_MODEL
+    waiting = pending_note(name, HF_MODEL_MB)
+    if waiting:
+        return {**_result(provider, False, error=waiting), "pending": True}
+    needed = requirement(HF_MODEL_MB)
+    loaded = _HF_PIPELINE is not None
+    if not loaded and not has_free_memory(needed):
+        return _result(provider, False, error=shortage_note(needed))
     try:
-        # Only guard the first load; once the model is resident the memory is spent.
-        if _HF_PIPELINE is None and not has_free_memory(REQUIRED_MEMORY_MB):
-            return _result(
-                provider,
-                False,
-                error=(
-                    f"Skipped to protect the server: needs ~{REQUIRED_MEMORY_MB} MB free "
-                    f"RAM and only {available_memory_mb()} MB is available right now."
-                ),
-            )
-        if _HF_PIPELINE is None:
-            from transformers import pipeline
-
-            _HF_PIPELINE = pipeline(
-                "text-classification", model=model or DEFAULT_HF_MODEL, top_k=None
-            )
-        scores = _HF_PIPELINE(text[:4000], truncation=True)
-        # top_k=None returns a list of {label, score} dicts.
-        labels = {str(item["label"]).lower(): float(item["score"]) for item in scores}
-        ai_prob = _ai_label_probability(labels)
-        verdict = _verdict(ai_prob * 100)
-        return _result(
-            provider,
-            True,
-            score=ai_prob * 100,
-            label=verdict,
-            detail=f"Model: {model or DEFAULT_HF_MODEL}",
-        )
+        labels = call(__name__, "classify", {"text": text[:4000], "model": name}, loaded=loaded)
+        score = _ai_label_probability(labels) * 100
+        return _result(provider, True, score=score, label=_verdict(score), detail=f"Model: {name}")
     except Exception as exc:  # noqa: BLE001 - a detector failure must never break /detect
         logger.warning("local_hf detector failed: %s", exc)
-        return _result(provider, False, error=str(exc))
+        return _result(provider, False, error=explain_error(exc, name))
+
+
+def classify(text: str, model: str) -> dict[str, float]:
+    """Label probabilities from the model. May run in a helper process."""
+    global _HF_PIPELINE
+    if _HF_PIPELINE is None:
+        from transformers import pipeline
+
+        _HF_PIPELINE = pipeline("text-classification", model=model, top_k=None)
+    scores = _HF_PIPELINE(text, truncation=True)
+    if scores and isinstance(scores[0], list):  # older transformers nest the result
+        scores = scores[0]
+    return {str(item["label"]).lower(): float(item["score"]) for item in scores}
 
 
 def _ai_label_probability(labels: dict[str, float]) -> float:

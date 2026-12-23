@@ -41,6 +41,8 @@ dependencies = [
     "reportlab>=4.0",
     # Word-frequency list for the offline spelling checker.
     "pyspellchecker>=0.8",
+    # Runs the built-in detector models.
+    "numpy>=1.24",
 ]
 
 [project.optional-dependencies]
@@ -104,6 +106,7 @@ exclude = ["tests*", "training*", "frontend*"]
 
 [tool.setuptools.package-data]
 ai_engine = ["resources/*.json"]
+detection_engine = ["resources/*"]
 backend = ["database/*.sql"]
 
 [tool.pytest.ini_options]

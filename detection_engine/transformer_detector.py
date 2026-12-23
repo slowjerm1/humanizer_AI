@@ -5,11 +5,11 @@ transformer trained on labelled human/AI corpora (HC3, MAGE, RAID, ...) learns
 token-level cues that surface features miss, which is what lifts detection
 accuracy on fluent, newest-model text.
 
-This module only *serves* such a model. Training lives in
+The app ships a compact model that needs only NumPy (``compact_transformer.py``).
+A larger one replaces it when you train or choose it: training lives in
 ``training/scripts/train_transformer_detector.py`` and writes to
-``models/detection_models/transformer``. Everything degrades to
-``available: False`` when the optional stack is missing, so callers never need
-to guard - the same contract as ``perplexity.py``.
+``models/detection_models/transformer``. When the larger model cannot run, the
+compact one is used and the note says why.
 
 Honesty: the returned score is the model's own calibrated probability. It is a
 measured signal, not proof, and is always reported with its model id.
@@ -23,12 +23,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ai_engine.memory import available_memory_mb, has_free_memory
+from ai_engine.memory import has_free_memory
+from detection_engine import compact_transformer
+from detection_engine.isolated import call, requirement, shortage_note
+from detection_engine.model_store import explain_error, pending_note
 
-# A fine-tuned base encoder plus torch peaks well above the checkpoint size once
-# the allocator and intermediate tensors are counted. Below this much free RAM
-# loading is skipped with a note rather than risking the server.
-REQUIRED_MEMORY_MB = 3000
+# Size assumed for a checkpoint that is not on disk yet (a base-size encoder).
+DEFAULT_MODEL_MB = 500
 
 MAX_TOKENS = 512
 
@@ -98,86 +99,71 @@ def _verdict(score: float) -> str:
     return "likely human"
 
 
+def _checkpoint_mb(model_ref: str) -> int:
+    weights = list(Path(model_ref).glob("*.safetensors")) or list(Path(model_ref).glob("*.bin"))
+    return sum(path.stat().st_size for path in weights) // 1_000_000 or DEFAULT_MODEL_MB
+
+
 def status(directory: Path | None = None) -> dict[str, Any]:
     """Describe readiness for the model registry / UI, without loading weights."""
     resolved = _resolve_model(directory)
+    bundled = compact_transformer.available()
     return {
-        "available": transformer_available(),
-        "model": resolved,
+        "available": bundled or transformer_available(),
+        "model": resolved or (compact_transformer.MODEL_ID if bundled else None),
+        "bundled": bundled and resolved is None,
         "trained": model_present(directory),
         "model_dir": str(directory or default_model_dir()),
         "note": (
-            "Serve a fine-tuned checkpoint from "
-            f"{directory or default_model_dir()} (run "
-            "training/scripts/train_transformer_detector.py), or set "
+            "The built-in model runs offline. To use a larger one, put a fine-tuned checkpoint in "
+            f"{directory or default_model_dir()} (training/scripts/train_transformer_detector.py) or set "
             "HUMANISEAI_TRANSFORMER_MODEL to a Hugging Face model id."
         ),
     }
 
 
 def score_text(text: str, directory: Path | None = None) -> dict[str, Any]:
-    """Return the transformer AI-probability (0-100) with an honest caveat.
+    """AI probability (0-100) from the chosen checkpoint, else the built-in model.
 
-    Never raises: a missing stack, absent checkpoint, offline machine, memory
-    pressure or a load error all come back as a dict with ``score: None``.
+    Never raises: anything that prevents scoring comes back as ``score: None``
+    with the reason.
     """
     resolved = _resolve_model(directory)
-    if not transformer_available():
-        return {
-            "available": False,
-            "model": resolved,
-            "score": None,
-            "note": "Install with: pip install 'humaniseai[hf]'.",
-        }
     if resolved is None:
-        return {
-            "available": True,
-            "model": None,
-            "score": None,
-            "note": (
-                "No fine-tuned transformer detector on file. Train one with "
-                "training/scripts/train_transformer_detector.py to activate this signal."
-            ),
-        }
-    stripped = text.strip()
-    if len(stripped.split()) < 20:
-        return {
-            "available": True,
-            "model": resolved,
-            "score": None,
-            "note": "Needs at least 20 words for a stable estimate.",
-        }
-    if _load.cache_info().currsize == 0 and not has_free_memory(REQUIRED_MEMORY_MB):
-        return {
-            "available": True,
-            "model": resolved,
-            "score": None,
-            "note": (
-                f"Skipped to protect the server: needs ~{REQUIRED_MEMORY_MB} MB free "
-                f"RAM and only {available_memory_mb()} MB is available right now."
-            ),
-        }
+        return compact_transformer.score_text(text)
+    result = _score_checkpoint(text.strip(), resolved)
+    if result["score"] is not None:
+        return result
+    fallback = compact_transformer.score_text(text)
+    reason = result.get("note") or result.get("error")
+    return {**fallback, "note": f"{resolved} was not used: {reason} {fallback['note']}"}
+
+
+def _score_checkpoint(text: str, resolved: str) -> dict[str, Any]:
+    result: dict[str, Any] = {"available": transformer_available(), "model": resolved, "score": None}
+    if not result["available"]:
+        return {**result, "note": "Install with: pip install -e '.[hf]'."}
+    if len(text.split()) < 20:
+        return {**result, "note": "Needs at least 20 words for a stable estimate."}
+    waiting = pending_note(resolved)
+    if waiting:
+        return {**result, "note": waiting}
+    needed = requirement(_checkpoint_mb(resolved))
+    loaded = _load.cache_info().currsize > 0
+    if not loaded and not has_free_memory(needed):
+        return {**result, "note": shortage_note(needed)}
     try:
-        tokenizer, model, torch = _load(resolved)
-        encoded = tokenizer(
-            stripped, return_tensors="pt", truncation=True, max_length=MAX_TOKENS
-        )
-        with torch.no_grad():
-            logits = model(**encoded).logits
-        probabilities = torch.softmax(logits, dim=-1)[0]
-        ai_probability = float(probabilities[_ai_index(model)].item())
-        score = round(ai_probability * 100.0, 1)
-        return {
-            "available": True,
-            "model": resolved,
-            "score": score,
-            "label": _verdict(score),
-            "note": "Measured by a locally fine-tuned transformer classifier.",
-        }
+        score = round(call(__name__, "classify", {"text": text, "model_ref": resolved}, loaded=loaded) * 100.0, 1)
     except Exception as exc:  # noqa: BLE001 - a signal failure must never break /detect
-        return {
-            "available": True,
-            "model": resolved,
-            "score": None,
-            "error": str(exc),
-        }
+        return {**result, "error": explain_error(exc, resolved)}
+    return {**result, "score": score, "label": _verdict(score),
+            "note": "Measured by a locally fine-tuned transformer classifier."}
+
+
+def classify(text: str, model_ref: str) -> float:
+    """P(AI) from the checkpoint. May run in a helper process."""
+    tokenizer, model, torch = _load(model_ref)
+    encoded = tokenizer(text, return_tensors="pt", truncation=True, max_length=MAX_TOKENS)
+    with torch.inference_mode():
+        logits = model(**encoded).logits
+    return float(torch.softmax(logits, dim=-1)[0][_ai_index(model)])

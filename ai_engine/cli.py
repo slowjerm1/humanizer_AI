@@ -171,6 +171,32 @@ def _cmd_storage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_detectors(args: argparse.Namespace) -> int:
+    from detection_engine import perplexity, providers
+    from detection_engine.model_store import download, downloaded, explain_error
+    from detection_engine.service import DetectionService
+
+    service = DetectionService()
+    print(f"Built-in detector: {service.model_version}")
+    if not providers.hf_installed():
+        print("Larger models:     not installed. Run: pip install -e '.[hf]'")
+        return 0
+    failed = False
+    names = [providers.DEFAULT_HF_MODEL, perplexity.DEFAULT_PERPLEXITY_MODEL]
+    smaller = perplexity.SMALLER_MODEL.get(names[1])
+    for name in [*names, *([smaller] if smaller else [])]:
+        if args.download and not downloaded(name):
+            print(f"Downloading {name} ...", flush=True)
+            try:
+                download(name)
+            except Exception as exc:  # noqa: BLE001 - report and try the next model
+                print(f"  {explain_error(exc, name)}")
+                failed = True
+                continue
+        print(f"{name}: {'ready' if downloaded(name) else 'not downloaded (use --download)'}")
+    return int(failed)
+
+
 def _cmd_info(_: argparse.Namespace) -> int:
     lexicon = load_lexicon()
     print(f"HumaniseAI {__version__}")
@@ -247,6 +273,10 @@ def build_parser() -> argparse.ArgumentParser:
     robustness.add_argument("--attack", choices=list(RAID_RATES))
     robustness.add_argument("--seed", type=int, default=42)
     robustness.set_defaults(func=_cmd_robustness)
+
+    detectors = subparsers.add_parser("detectors", help="Show the detector models, or download the optional ones.")
+    detectors.add_argument("--download", action="store_true", help="Download the optional Hugging Face models now")
+    detectors.set_defaults(func=_cmd_detectors)
 
     info = subparsers.add_parser("info", help="Show engine and data status.")
     info.set_defaults(func=_cmd_info)

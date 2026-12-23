@@ -154,6 +154,7 @@ type DetectionReport = {
     verdict: string | null;
     detail: string;
     error: string | null;
+    pending: boolean;
   }[];
   perplexity: {
     available: boolean;
@@ -295,6 +296,7 @@ const mapPythonDetection = (report: any): DetectionReport => {
       verdict: item.verdict ? String(item.verdict) : null,
       detail: String(item.detail || ''),
       error: item.error ? String(item.error) : null,
+      pending: Boolean(item.pending),
     })),
     perplexity: report.perplexity
       ? {
@@ -1653,7 +1655,9 @@ export default function App() {
                           <SemiGauge value={aiResult.aiScore} label="AI GPT" />
                           <div className="space-y-2">
                             <ProbabilityRow dotClass="bg-[#EF4444]" label="AI-generated" value={aiResult.probabilities.ai_generated} />
-                            <ProbabilityRow dotClass="bg-[#F59E0B]" label="Mixed" value={aiResult.probabilities.ai_assisted_or_paraphrased} />
+                            {aiResult.probabilities.ai_assisted_or_paraphrased > 0 && (
+                              <ProbabilityRow dotClass="bg-[#F59E0B]" label="Mixed" value={aiResult.probabilities.ai_assisted_or_paraphrased} />
+                            )}
                             <ProbabilityRow dotClass="bg-[#22C55E]" label="Human-written" value={aiResult.probabilities.likely_human} />
                           </div>
 
@@ -1691,21 +1695,20 @@ export default function App() {
                             <div className="mt-2 space-y-1.5">
                               {aiResult.calibration.active && aiResult.calibration.metrics ? (
                                 <p className="text-[10px] leading-relaxed text-[#6B7280]">
-                                  Calibrated on {Number(aiResult.calibration.metrics.examples ?? 0)} labelled
-                                  examples
+                                  Calibrated on {Number(aiResult.calibration.metrics.examples ?? 0).toLocaleString('en')}{' '}
+                                  texts of known origin
                                   {aiResult.calibration.metrics.roc_auc != null
                                     ? ` · ROC-AUC ${aiResult.calibration.metrics.roc_auc}`
                                     : ''}
                                   {aiResult.calibration.metrics.brier_calibrated != null
                                     ? ` · Brier ${aiResult.calibration.metrics.brier_calibrated}`
                                     : ''}
-                                  . Percentages are fitted to measured labels, not asserted constants.
+                                  .
                                 </p>
                               ) : (
                                 <p className="text-[10px] leading-relaxed text-[#9CA3AF]">
-                                  Uncalibrated heuristic estimate from the HAI-DX engine ({aiResult.modelVersion}).
-                                  The percentages are not yet measured against labelled data - calibrate the
-                                  detector to replace this with measured accuracy.
+                                  Rough estimate from writing style alone ({aiResult.modelVersion}). It has not been
+                                  measured on texts of known origin.
                                 </p>
                               )}
                               {aiResult.benchmark && (
@@ -1716,10 +1719,12 @@ export default function App() {
                                     </span>
                                     <span className="shrink-0 text-[9px] text-[#9CA3AF]">
                                       {aiResult.benchmark.dataset}
-                                      {aiResult.benchmark.samples ? ` · ${aiResult.benchmark.samples} samples` : ''}
+                                      {aiResult.benchmark.samples
+                                        ? ` · ${aiResult.benchmark.samples.toLocaleString('en')} texts`
+                                        : ''}
                                     </span>
                                   </div>
-                                  <div className="flex items-center gap-4 text-[10px] text-[#374151]">
+                                  <div className="flex flex-wrap items-center gap-x-4 text-[10px] text-[#374151]">
                                     <span>
                                       <strong className="text-base text-[#0F3C65]">
                                         {aiResult.benchmark.accuracyPercent.toFixed(1)}%
@@ -1732,11 +1737,19 @@ export default function App() {
                                           ? `${(aiResult.benchmark.falsePositiveRate * 100).toFixed(1)}%`
                                           : 'n/a'}
                                       </strong>{' '}
-                                      false positives
+                                      human texts wrongly flagged
                                     </span>
+                                    {aiResult.benchmark.falseNegativeRate != null && (
+                                      <span>
+                                        <strong className="text-base text-[#0F3C65]">
+                                          {(aiResult.benchmark.falseNegativeRate * 100).toFixed(1)}%
+                                        </strong>{' '}
+                                        AI texts missed
+                                      </span>
+                                    )}
                                   </div>
                                   <p className="mt-1 text-[9px] text-[#9CA3AF]">
-                                    Measured in internal testing, not a third-party certification.
+                                    Measured on test texts the models never saw. Your own texts may differ.
                                   </p>
                                 </div>
                               )}
@@ -1748,8 +1761,8 @@ export default function App() {
                                     </span>
                                     <span className="shrink-0 text-[9px] text-[#9CA3AF]">
                                       {aiResult.transformer.ensemble
-                                        ? `ensembled · weight ${aiResult.transformer.weight}`
-                                        : 'not ensembled'}
+                                        ? `${Math.round(aiResult.transformer.weight * 100)}% of the score`
+                                        : 'not used for this text'}
                                     </span>
                                   </div>
                                   {aiResult.transformer.score != null ? (
@@ -1776,7 +1789,7 @@ export default function App() {
                                   <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                                     Independent detectors
                                   </div>
-                                  <div className="space-y-1">
+                                  <div className="space-y-1.5">
                                     {aiResult.externalChecks.map((check) => {
                                       const score = check.aiScore;
                                       const tone = !check.ok
@@ -1789,15 +1802,22 @@ export default function App() {
                                               ? 'text-[#B45309]'
                                               : 'text-[#15803D]';
                                       return (
-                                        <div key={check.id} className="flex items-center justify-between gap-2 text-[10px]">
-                                          <span className="truncate text-[#374151]">{check.label}</span>
-                                          <span className={`shrink-0 font-semibold ${tone}`}>
-                                            {check.ok && score != null
-                                              ? `${score.toFixed(0)}% AI`
-                                              : check.ok
-                                                ? check.verdict || 'no score'
-                                                : 'unavailable'}
-                                          </span>
+                                        <div key={check.id}>
+                                          <div className="flex items-center justify-between gap-2 text-[10px]">
+                                            <span className="truncate text-[#374151]">{check.label}</span>
+                                            <span className={`shrink-0 font-semibold ${tone}`}>
+                                              {check.ok && score != null
+                                                ? `${score.toFixed(0)}% AI`
+                                                : check.ok
+                                                  ? check.verdict || 'no score'
+                                                  : check.pending
+                                                    ? 'waiting'
+                                                    : 'not run'}
+                                            </span>
+                                          </div>
+                                          {check.error && (
+                                            <p className="mt-0.5 text-[10px] leading-relaxed text-[#B45309]">{check.error}</p>
+                                          )}
                                         </div>
                                       );
                                     })}
@@ -1805,10 +1825,9 @@ export default function App() {
                                 </div>
                               ) : (
                                 <p className="text-[10px] leading-relaxed text-[#9CA3AF]">
-                                  No independent detectors configured. Install the local open-source model with
-                                  {' '}
-                                  <span className="font-mono">pip install 'humaniseai[hf]'</span> or add a detector
-                                  API key to cross-check this score.
+                                  For a second opinion from a separate model, run{' '}
+                                  <span className="font-mono">pip install -e ".[hf]"</span> and restart the app. It then
+                                  downloads the model once and runs on this computer. A detector API key also works.
                                 </p>
                               )}
                               {aiResult.perplexity && (
@@ -1824,8 +1843,8 @@ export default function App() {
                                       {aiResult.perplexity.perplexity != null
                                         ? aiResult.perplexity.perplexity.toFixed(1)
                                         : aiResult.perplexity.available
-                                          ? 'n/a'
-                                          : 'unavailable'}
+                                          ? 'not run'
+                                          : 'not installed'}
                                       {aiResult.perplexity.band
                                         ? ` · ${aiResult.perplexity.band}`
                                         : ''}
@@ -2105,18 +2124,16 @@ export default function App() {
                                   {lastRewriteDelta.after <= lastRewriteDelta.before ? '▼' : '▲'} {Math.abs(lastRewriteDelta.after - lastRewriteDelta.before).toFixed(1)} pts
                                 </span>
                               </div>
-                              <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-emerald-600">
-                                <CheckCircle2 className="h-4 w-4" />
-                                Now {(100 - lastRewriteDelta.after).toFixed(0)}% not flagged as AI-generated
-                              </div>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                {lastRewriteDelta.afterHuman.toFixed(0)}% reads as human-written
-                                {lastRewriteDelta.after <= 20 ? ' · no meaningful AI patterns remain' : ''}
-                              </div>
-                              {lastRewriteDelta.after <= 20 && (
-                                <div className="mt-0.5 text-[11px] text-emerald-700">
-                                  This detector sees essentially no AI-generated patterns in the rewrite.
+                              {lastRewriteDelta.after < 45 ? (
+                                <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-emerald-600">
+                                  <CheckCircle2 className="h-4 w-4" />
+                                  This detector now reads the text as human-written
+                                </div>
+                              ) : (
+                                <div className="mt-1 flex items-start gap-1.5 text-[11px] font-semibold text-[#B45309]">
+                                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                  The whole text still {lastRewriteDelta.after >= 70 ? 'reads as AI-generated' : 'could be either'}.
+                                  Swapping words changes this score little; rewrite the main points in your own words.
                                 </div>
                               )}
                               <div className="mt-1 truncate text-[10px] text-[#6B7280]">
@@ -2153,7 +2170,7 @@ export default function App() {
                                   const cal = aiResult.calibration;
                                   const calLabel = cal.active
                                     ? `HAI-DX (calibrated${cal.metrics?.roc_auc != null ? `, ROC-AUC ${cal.metrics.roc_auc}` : ''})`
-                                    : 'HAI-DX (uncalibrated heuristic)';
+                                    : 'HAI-DX (style estimate)';
                                   const ok = aiResult.externalChecks.filter(
                                     (check) => check.ok && check.aiScore != null
                                   );

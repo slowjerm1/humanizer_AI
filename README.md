@@ -106,7 +106,7 @@ Add any of these to the install command, for example `pip install -e ".[dev,ml,o
 | `ocr` | Text from scanned PDFs; also needs Tesseract and Poppler installed on your computer |
 | `semantic` | Checks that a rewrite keeps its meaning |
 | `grammar` | LanguageTool rules for Humanizer Flow and `/quality/grammar`; needs Java. The built-in checker is used without it |
-| `hf`, `perplexity` | Extra detection signals from local transformer models (large downloads) |
+| `hf` | A second, independent detector and GPT-2 perplexity in the AI Detector. Downloads about 1.5 GB of models once; needs about 1 GB of free memory |
 | `agents` | CrewAI writer that uses your local Ollama model |
 | `mcp` | MCP server, started with `humaniseai-mcp` |
 
@@ -117,9 +117,17 @@ Add any of these to the install command, for example `pip install -e ".[dev,ml,o
 3. Pick a style (Academic, Human-written, Formal, Simple or Informal) and press **Rewrite**.
 4. Check each before-and-after pair. **Undo** restores the previous text.
 
-Each selected sentence is retried until this app's detector reads it as human. Text you did not select, citations and numbers are left alone. If a sentence cannot be improved enough, the app says so.
+Each selected sentence is retried until its own score reads as human. Text you did not select, citations and numbers are left alone. If a sentence cannot be improved enough, the app says so.
 
-"Human" here means **this app's own detector**. Turnitin, GPTZero and other tools can score the same text differently.
+### What the score means
+
+Two models that ship with the app give the score, offline. On 5,590 test texts they had not seen, they classified **82.2%** correctly, wrongly flagged **1.0%** of human texts and missed **32%** of AI texts. A low score is therefore not proof that a person wrote the text.
+
+- **Sentence colours** come from simple style signals, not from these models, so they can disagree with the overall score.
+- **Small edits rarely change the overall score.** In a trial with 15 AI texts, the built-in writer lowered it from 91 to 90 on average.
+- **Other tools** such as Turnitin and GPTZero can score the same text differently.
+
+[How the detector works](docs/DETECTION.md) has the results for each AI model, the memory needed and how to use your own model.
 
 ## Checking grammar
 
@@ -195,6 +203,8 @@ Each labelled example contains:
 
 You can add examples manually or import a CSV with at least `text,label` columns. Optional `input,output` columns create instruction/response pairs for the second workflow. Labels should be verified and representative; do not label text based on detector predictions alone.
 
+A classifier you train here replaces the built-in word-pattern model, and with few examples it will normally be weaker. Delete `models/detection_models/model.joblib` to go back.
+
 The detector training action requires at least **20 examples**, including at least **10 human and 10 AI** examples. It uses a stratified holdout split and logistic regression over interpretable linguistic features. The API returns accuracy, precision, recall, F1 and ROC-AUC for that holdout. These are internal evaluation metrics, not a guarantee of performance on new domains. Validate with an independent dataset before operational use.
 
 Training artefacts are written locally under `models/detection_models/`. The examples are stored under `data/training/examples.jsonl`.
@@ -224,7 +234,7 @@ These are the main routes. All Python routes are prefixed with `/api/v1`.
 | `POST /api/v1/summarize` | Summary by length, with an optional focus |
 | `POST /api/v1/writing/review` | Scores and suggestions for a chosen audience |
 | `POST /api/v1/detect` | Text detection, with a score for each sentence |
-| `POST /api/v1/rewrite/sections` | Rewrite only the chosen sentences until the local detector reads them as human |
+| `POST /api/v1/rewrite/sections` | Rewrite only the chosen sentences until their sentence scores read as human |
 | `POST /api/v1/documents/extract` | Return a document's text without storing it |
 | `POST /api/v1/documents/upload` | Upload and extract a document |
 | `GET /api/v1/documents` | List saved research documents |
@@ -253,9 +263,10 @@ The full list, with request formats, is at `http://127.0.0.1:8000/docs`.
 
 The default configuration stores training data in `data/training/`, trained detector artefacts in `models/detection_models/`, application records and documents in `storage/`, and the existing JavaScript dataset in `server/dataset.json`. `data/`, `models/` and `storage/` are excluded from Git, but `server/dataset.json` is not, so check it before committing. Back these files up separately if you need to preserve local training work.
 
-The app is local-first: with the default settings, your text stays on your computer. It leaves only if you turn on one of these:
+The app is local-first: with the default settings, your text stays on your computer. These options use the internet:
 
 - **A cloud model:** the text you rewrite goes to that provider.
+- **The `hf` extra:** models are downloaded from Hugging Face. Your text is not sent.
 - **`GPTZERO_API_KEY` or `SAPLING_API_KEY`:** once a key is set, every check in the AI Detector also sends the text to that service.
 
 The detector provides an estimate of linguistic patterns, not proof of authorship. Do not use detector output as the sole basis for academic misconduct, employment, legal or other high-stakes decisions.
@@ -275,7 +286,7 @@ docs/                    Guides and screenshots
 data/ models/ storage/   Created when the app runs; ignored by Git
 ```
 
-More detail: [architecture](docs/ARCHITECTURE.md), [data](docs/DATA.md), [local models](docs/LOCAL_LLM.md).
+More detail: [architecture](docs/ARCHITECTURE.md), [detector](docs/DETECTION.md), [data](docs/DATA.md), [local models](docs/LOCAL_LLM.md).
 
 ## Development
 

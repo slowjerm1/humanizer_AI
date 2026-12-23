@@ -25,6 +25,7 @@ from ai_engine.lexicon import data_dir, lexicon_path, load_lexicon
 from backend.app.core.config import settings
 from backend.app.database import db
 from backend.app.services import cache_service, history_service
+from detection_engine import built_in, compact_transformer, word_model
 from detection_engine.attribution_model import (
     load_attribution_model,
     train_attribution_from_csv,
@@ -32,7 +33,6 @@ from detection_engine.attribution_model import (
 from detection_engine.benchmark import benchmark_summary
 from detection_engine.benchmark import load_benchmark as detection_benchmark
 from detection_engine.calibration import fit_from_csv as fit_calibration_from_csv
-from detection_engine.calibration import load_calibration
 from detection_engine.classifier import load_trained_detector, train_from_csv
 from detection_engine.providers import detector_catalogue
 from detection_engine.service import DetectionService
@@ -308,21 +308,24 @@ def calibrate_detector(csv_path: str, text_column: str = "text", label_column: s
     return result
 
 
+def active_benchmark() -> dict | None:
+    """The user's own evaluation when there is one, else the built-in models'."""
+    detector = get_detector()
+    return load_benchmark() or (detector.built_in.benchmark if detector.built_in else None)
+
+
 def detector_overview() -> dict:
     """Live state of the detection stack: calibration, attribution, externals."""
-    calibration = load_calibration(settings.model_dir / "detection_models")
+    detector = get_detector()
     attribution = load_attribution_model(settings.model_dir / "detection_models")
     return {
-        "calibration": {
-            "active": calibration is not None,
-            "metrics": calibration.metrics if calibration else None,
-        },
+        "calibration": detector.calibration_status(),
         "attribution": {
             "active": attribution is not None,
             "classes": attribution.classes if attribution else [],
             "metrics": (attribution.metadata.get("metrics") if attribution else None),
         },
-        "benchmark": load_benchmark(),
+        "benchmark": active_benchmark(),
         "transformer_detector": transformer_status(settings.model_dir / "detection_models" / "transformer"),
         "external_detectors": detector_catalogue(),
         "quality_extras": quality_extras_status(),
@@ -348,7 +351,7 @@ def quality_extras_status() -> dict:
             "available": perplexity_available(),
             "kind": "measurement",
             "note": "Measured AI-likeness signal on the detection report.",
-            "install": "pip install 'humaniseai[perplexity]'",
+            "install": "pip install -e '.[hf]'",
         },
         "semantic_similarity": {
             "id": "semantic_similarity",
@@ -437,6 +440,10 @@ def detector_fingerprint() -> str:
             artifacts.append(f"{name}:{stat.st_mtime_ns}:{stat.st_size}")
         except OSError:
             continue
+    if detector.built_in:  # results saved by an older built-in model must not be reused
+        for path in (compact_transformer.RESOURCE, word_model.RESOURCE, built_in.RESOURCE):
+            stat = path.stat()
+            artifacts.append(f"{path.name}:{stat.st_mtime_ns}:{stat.st_size}")
     return f"detector-v1|{detector.model_version}|{','.join(artifacts)}"
 
 
@@ -471,15 +478,18 @@ def model_status() -> dict:
         "detection_engine": {
             "name": "HAI-DX",
             "version": detector.model_version,
-            "type": "trained classifier" if detector.trained else "interpretable heuristic",
+            "type": (
+                "built-in transformer and word-pattern model"
+                if detector.built_in
+                else "trained classifier"
+                if detector.trained
+                else "interpretable heuristic"
+            ),
             "third_party_llm": False,
             "trained_metadata": trained_metadata,
             "model_directory": str(detection_dir),
             "feedback": feedback_stats(),
-            "calibration": {
-                "active": detector.calibration is not None,
-                "metrics": detector.calibration.metrics if detector.calibration else None,
-            },
+            "calibration": detector.calibration_status(),
             "attribution": {
                 "active": detector.attribution_model is not None,
                 "classes": detector.attribution_model.classes if detector.attribution_model else [],
@@ -491,7 +501,7 @@ def model_status() -> dict:
             },
             "external_detectors": detector_catalogue(),
             "transformer_detector": transformer_status(detection_dir / "transformer"),
-            "benchmark": load_benchmark(),
+            "benchmark": active_benchmark(),
         },
         "quality_extras": quality_extras_status(),
         "paths": {

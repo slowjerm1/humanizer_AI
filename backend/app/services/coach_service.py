@@ -138,7 +138,7 @@ def coach(request: CoachRequest) -> dict:
         "source": {
             "detector_score": round(float(detector.score(source)), 2),
             "readiness": readiness_audit(source),
-            "perplexity": compute_perplexity(source),
+            "perplexity": compute_perplexity(source, quick=True),
         },
         "final": {
             "text": current,
@@ -147,7 +147,7 @@ def coach(request: CoachRequest) -> dict:
             "similarity_to_source": _similarity(source, current),
             "semantic": semantic_similarity(source, current),
             "grammar": _grammar_block(current),
-            "perplexity": compute_perplexity(current),
+            "perplexity": compute_perplexity(current, quick=True),
         },
         "attempts": attempts,
         "writer": writer_info,

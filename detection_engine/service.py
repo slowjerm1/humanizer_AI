@@ -10,6 +10,7 @@ from typing import Any
 from ai_engine.textutils import Span, sentence_spans
 from detection_engine.attribution_model import AttributionModel, load_attribution_model
 from detection_engine.benchmark import benchmark_summary
+from detection_engine.built_in import load_built_in
 from detection_engine.calibration import Calibration, load_calibration
 from detection_engine.classifier import AI, HUMAN, MIXED, TrainedDetector, load_trained_detector
 from detection_engine.features import extract_features
@@ -28,6 +29,7 @@ from detection_engine.projections import project_detector_scores
 from detection_engine.providers import run_external_checks
 from detection_engine.reports import new_report_id
 from detection_engine.transformer_detector import score_text as transformer_score
+from detection_engine.word_model import WordModel, load_word_model
 
 MODEL_NAME = "HAI-DX"
 HEURISTIC_VERSION = "4.1-heuristic"
@@ -100,6 +102,12 @@ class DetectionService:
     ) -> None:
         if trained is True or trained is None:
             trained = load_trained_detector()
+        # Without a detector trained by the user, the built-in models score the
+        # text. ``trained=False`` asks for the surface-style formula alone.
+        built_in = load_built_in() if trained is None else None
+        if built_in:
+            trained = load_word_model()
+        self.built_in = built_in if isinstance(trained, WordModel) else None
         self.trained = trained
         if calibration is True or calibration is None:
             calibration = load_calibration()
@@ -113,15 +121,48 @@ class DetectionService:
 
     @property
     def model_version(self) -> str:
+        if self.built_in:
+            return self.built_in.version
         if self.trained:
             return str(self.trained.metadata.get("version", "0.1-trained"))
         return HEURISTIC_VERSION
 
-    def score(self, text: str) -> float:
+    def _transformer(self, text: str) -> dict[str, Any]:
+        if self.use_transformer:
+            return transformer_score(text)
+        return {
+            "available": False,
+            "model": None,
+            "score": None,
+            "note": "Transformer signal disabled for this request.",
+        }
+
+    def _combine(self, text: str, base: float, block: dict[str, Any]) -> tuple[float, float | None]:
+        """The headline score, and its logit when the built-in models gave it."""
+        value = block.get("score")
+        if self.built_in and (value is None or block.get("bundled")):
+            logit = self.built_in.logit(self.trained.logit(text), block.get("logit"))
+            return round(self.built_in.probability(logit), 2), logit
+        if value is None:
+            return base, None
+        blended = ENSEMBLE_TRANSFORMER_WEIGHT * float(value) + (1.0 - ENSEMBLE_TRANSFORMER_WEIGHT) * base
+        return round(max(0.0, min(100.0, blended)), 2), None
+
+    def _base_score(self, text: str) -> float:
         if self.trained:
-            return round(self.trained.score(text), 2)
-        features = extract_features(text)
-        return round(score_features(features)[0], 2)
+            return round(float(self.trained.score(text)), 2)
+        return round(score_features(extract_features(text))[0], 2)
+
+    def score(self, text: str) -> float:
+        """The same number ``analyse`` reports, without the explanation."""
+        return self._combine(text, self._base_score(text), self._transformer(text))[0]
+
+    def calibration_status(self, built_in_used: bool = True) -> dict[str, Any]:
+        if self.calibration:
+            return {"active": True, "metrics": self.calibration.metrics}
+        if self.built_in and built_in_used:
+            return {"active": True, "metrics": self.built_in.calibration}
+        return {"active": False, "metrics": None}
 
     def _probabilities(self, score: float, text: str | None = None) -> dict[str, float]:
         """Three-way probabilities, preferring the trained model's own output.
@@ -141,6 +182,12 @@ class DetectionService:
                 }
         if self.calibration:
             return self.calibration.probabilities(score)
+        if self.built_in:
+            return {
+                "ai_generated": round(score, 1),
+                "ai_assisted_or_paraphrased": 0.0,
+                "likely_human": round(100.0 - score, 1),
+            }
         return probabilities(score)
 
     def _attribution(self, text: str, features, score: float) -> dict[str, object]:
@@ -197,27 +244,13 @@ class DetectionService:
             score = round(heuristic_score, 2)
             block_scores = [round(heuristic_score, 2)] if single_block else []
 
-        # Ensemble with the fine-tuned transformer when one is on file. The
-        # heuristic score is kept as base_score so the report can show both.
+        # base_score is the score before the transformer, so both can be shown.
         base_score = score
-        transformer_block = (
-            transformer_score(text)
-            if self.use_transformer
-            else {
-                "available": False,
-                "model": None,
-                "score": None,
-                "note": "Transformer signal disabled for this request.",
-            }
-        )
-        transformer_value = transformer_block.get("score")
-        ensemble = transformer_value is not None
-        if ensemble:
-            blended = (
-                ENSEMBLE_TRANSFORMER_WEIGHT * float(transformer_value)
-                + (1.0 - ENSEMBLE_TRANSFORMER_WEIGHT) * score
-            )
-            score = round(max(0.0, min(100.0, blended)), 2)
+        transformer_block = self._transformer(text)
+        ensemble = transformer_block.get("score") is not None
+        score, logit = self._combine(text, score, transformer_block)
+        if self.trained and single_block:
+            block_scores = [score]
 
         sentences = [span.text for span in passage_spans(text)]
         sentence_results = []
@@ -279,29 +312,32 @@ class DetectionService:
             if item["label"] in {"ai", "mixed"}
         ]
 
-        uncertainty_block = uncertainty(features, signals, score)
+        if logit is not None:
+            uncertainty_block = self.built_in.uncertainty(logit, features.word_count)
+        else:
+            uncertainty_block = uncertainty(features, signals, score)
+        weight = ENSEMBLE_TRANSFORMER_WEIGHT if ensemble else 0.0
+        if ensemble and logit is not None:
+            weight = self.built_in.payload["transformer_share"]
         report = {
             "report_id": report_id or new_report_id(),
             "created_at": datetime.now(timezone.utc).isoformat(),
             "model": {
                 "name": MODEL_NAME,
-                "version": ENSEMBLE_VERSION if ensemble else self.model_version,
+                "version": ENSEMBLE_VERSION if ensemble and logit is None else self.model_version,
                 "base_version": self.model_version,
             },
             "score": score,
             "transformer": {
                 **transformer_block,
                 "ensemble": ensemble,
-                "weight": ENSEMBLE_TRANSFORMER_WEIGHT if ensemble else 0.0,
+                "weight": weight,
                 "base_score": base_score,
             },
-            "category": category(score),
+            "category": category(score) if logit is None else self.built_in.category(score),
             "probabilities": self._probabilities(score, text),
-            "calibration": {
-                "active": bool(self.calibration),
-                "metrics": self.calibration.metrics if self.calibration else None,
-            },
-            "benchmark": benchmark_summary(),
+            "calibration": self.calibration_status(built_in_used=logit is not None),
+            "benchmark": benchmark_summary() or (self.built_in.benchmark if logit is not None else None),
             "uncertainty": uncertainty_block,
             "attribution": self._attribution(text, features, score),
             "features": features.to_dict(),

@@ -123,7 +123,7 @@ export default function SectionRewritePanel({
               className="inline-flex items-center gap-1.5 rounded-full bg-[#0F3C65] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0B2E4E] cursor-pointer disabled:opacity-50"
             >
               <Wand2 className="w-3.5 h-3.5" />
-              {busy ? 'Rewriting until human…' : selected.length ? `Rewrite ${selected.length} selected` : `Rewrite all ${flagged.length}`}
+              {busy ? 'Rewriting…' : selected.length ? `Rewrite ${selected.length} selected` : `Rewrite all ${flagged.length}`}
             </button>
           </div>
         </section>
@@ -134,7 +134,7 @@ export default function SectionRewritePanel({
           <div className="flex flex-wrap items-center gap-2">
             <span className={`flex items-center gap-1.5 text-xs font-semibold ${stuck ? 'text-[#991B1B]' : 'text-emerald-700'}`}>
               {stuck ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-              {passed} of {plural(review.items.length, 'sentence')} now {passed === 1 ? 'reads' : 'read'} as human
+              {passed} of {plural(review.items.length, 'sentence')} no longer marked as AI-like
             </span>
             {review.scoreAfter !== null && (
               <span className="text-[11px] text-[#4B5563]">
@@ -178,8 +178,8 @@ export default function SectionRewritePanel({
             ))}
           </ul>
           <p className="mt-2 text-[10px] leading-relaxed text-[#6B7280]">
-            Check that each sentence still says what you mean. This is this app&apos;s own detector; others may score the text
-            differently.
+            Check that each sentence still says what you mean. Sentences are scored on style alone, so the whole text can
+            still read as AI. Other detectors may score it differently.
           </p>
         </section>
       )}

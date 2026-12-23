@@ -47,7 +47,7 @@ ASSET is **CC BY-NC 4.0**. The derived lexicon is for non-commercial use with at
 
 ## 2. Detection data
 
-The default detector is heuristic and needs no training data. To train a local classifier, prepare a CSV:
+The built-in detector is already trained; [DETECTION.md](DETECTION.md) lists its data and results. To train your own classifier instead, prepare a CSV:
 
 ```csv
 text,label,domain,source_type

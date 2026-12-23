@@ -83,9 +83,10 @@ POST /api/v1/detect
   └─ detection_service.analyse
       ├─ DetectionService.analyse
       │    ├─ feature extraction
-      │    ├─ heuristic or trained score
+      │    ├─ built-in models (word_model + compact_transformer, combined by built_in)
       │    ├─ sentence/paragraph analysis
-      │    └─ uncertainty + explanations
+      │    ├─ uncertainty + explanations
+      │    └─ optional PyTorch models, in a helper process when memory is short (isolated)
       ├─ save HTML/JSON report
       └─ persist detection session + sentence analysis
 ```

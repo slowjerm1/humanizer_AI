@@ -5,8 +5,8 @@ when no checkpoint or stack is present, and that the ensemble blends the
 measured transformer score with the heuristic base exactly as advertised.
 """
 
+from detection_engine import compact_transformer, transformer_detector
 from detection_engine import service as service_module
-from detection_engine import transformer_detector
 from detection_engine.service import DetectionService
 
 AI_TEXT = (
@@ -31,7 +31,8 @@ def test_status_reports_readiness_without_loading(tmp_path, monkeypatch):
     status = transformer_detector.status(tmp_path)
     assert {"available", "model", "trained", "model_dir", "note"} <= set(status)
     assert status["trained"] is False
-    assert status["model"] is None  # no local checkpoint and no override
+    assert status["bundled"] is True  # no local checkpoint and no override
+    assert status["model"] == compact_transformer.MODEL_ID
 
 
 def test_default_model_dir_honours_env(monkeypatch, tmp_path):
@@ -39,13 +40,11 @@ def test_default_model_dir_honours_env(monkeypatch, tmp_path):
     assert transformer_detector.default_model_dir() == tmp_path
 
 
-def test_score_text_degrades_without_checkpoint(tmp_path, monkeypatch):
+def test_score_text_uses_the_built_in_model_without_a_checkpoint(tmp_path, monkeypatch):
     monkeypatch.delenv("HUMANISEAI_TRANSFORMER_MODEL", raising=False)
     result = transformer_detector.score_text(AI_TEXT, tmp_path)
-    # Never raises; reports the reason instead of inventing a number.
-    assert result["score"] is None
-    assert isinstance(result["available"], bool)
-    assert result.get("note") or result.get("error")
+    assert result["model"] == compact_transformer.MODEL_ID
+    assert 0 <= result["score"] <= 100
 
 
 def test_service_ensembles_transformer_signal(monkeypatch):

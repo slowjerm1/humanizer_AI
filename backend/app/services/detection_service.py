@@ -14,6 +14,14 @@ from backend.app.services.model_service import detector_fingerprint, get_detecto
 from detection_engine.reports import new_report_id, save_report
 
 
+def _complete(report: dict) -> bool:
+    checks = report.get("external_checks") or []
+    perplexity = report.get("perplexity") or {"available": False}
+    return all(check.get("ok") for check in checks) and not (
+        perplexity.get("available") and perplexity.get("perplexity") is None
+    )
+
+
 def analyse(request: DetectRequest) -> dict:
     started = time.perf_counter()
     steps: list[dict] = []
@@ -53,7 +61,9 @@ def analyse(request: DetectRequest) -> dict:
             # "Why?" panel: measurable properties plus concrete editing actions.
             report["readiness"] = readiness_audit(request.text)
         report["cached"] = False
-        if use_cache:
+        # A model that is still downloading, or was short of memory, gets another
+        # chance on the next check instead of a stored "unavailable".
+        if use_cache and _complete(report):
             cache_service.set("detection", cache_key, report)
     paths = save_report(report, settings.storage_dir / "reports")
     session_id = history_service.save_detection_session(report, str(paths["html"]))

@@ -1,0 +1,181 @@
+{
+  "version": "5.0-built-in",
+  "blend": {
+    "words": 0.6011880012871826,
+    "transformer": 0.682166729294057,
+    "intercept": -1.126638168111337
+  },
+  "word_only": {
+    "words": 1.1609472924299296,
+    "intercept": 0.16655831457238615
+  },
+  "transformer_share": 0.53,
+  "transformer_min_words": 40,
+  "excerpt_spread": 28.139099430017723,
+  "excerpt_floor": 0.0,
+  "calibration": {
+    "examples": 1252,
+    "roc_auc": 0.952,
+    "brier_calibrated": 0.088,
+    "dataset": "Fast-DetectGPT news, stories and medical answers"
+  },
+  "benchmark": {
+    "accuracy": 0.8222,
+    "accuracy_percent": 82.2,
+    "false_positive_rate": 0.01,
+    "false_negative_rate": 0.3237,
+    "roc_auc": 0.961,
+    "confusion_matrix": {
+      "tp": 2022,
+      "fp": 26,
+      "tn": 2574,
+      "fn": 968
+    },
+    "dataset": "EvoBench, DetectRL and English learners",
+    "samples": 5590,
+    "measured": true,
+    "measured_on": "2026-12-23",
+    "sets": [
+      {
+        "set": "EvoBench Claude",
+        "human": 147,
+        "ai": 300,
+        "human_flagged": 0.082,
+        "human_flagged_70": 0.041,
+        "ai_found": 0.793,
+        "auc": 0.946,
+        "auc_words": 0.898,
+        "auc_transformer": 0.933
+      },
+      {
+        "set": "EvoBench Gemini",
+        "human": 147,
+        "ai": 300,
+        "human_flagged": 0.082,
+        "human_flagged_70": 0.041,
+        "ai_found": 0.747,
+        "auc": 0.929,
+        "auc_words": 0.859,
+        "auc_transformer": 0.917
+      },
+      {
+        "set": "EvoBench GPT4o",
+        "human": 146,
+        "ai": 300,
+        "human_flagged": 0.075,
+        "human_flagged_70": 0.034,
+        "ai_found": 0.917,
+        "auc": 0.977,
+        "auc_words": 0.948,
+        "auc_transformer": 0.957
+      },
+      {
+        "set": "EvoBench GPT4",
+        "human": 146,
+        "ai": 300,
+        "human_flagged": 0.075,
+        "human_flagged_70": 0.034,
+        "ai_found": 0.87,
+        "auc": 0.971,
+        "auc_words": 0.934,
+        "auc_transformer": 0.951
+      },
+      {
+        "set": "EvoBench LLaMA3",
+        "human": 144,
+        "ai": 300,
+        "human_flagged": 0.076,
+        "human_flagged_70": 0.035,
+        "ai_found": 0.777,
+        "auc": 0.933,
+        "auc_words": 0.872,
+        "auc_transformer": 0.923
+      },
+      {
+        "set": "EvoBench Qwen",
+        "human": 0,
+        "ai": 300,
+        "ai_found": 0.363
+      },
+      {
+        "set": "DetectRL ChatGPT",
+        "human": 266,
+        "ai": 300,
+        "human_flagged": 0.008,
+        "human_flagged_70": 0.0,
+        "ai_found": 0.923,
+        "auc": 0.997,
+        "auc_words": 0.996,
+        "auc_transformer": 0.992
+      },
+      {
+        "set": "DetectRL Claude-instant",
+        "human": 300,
+        "ai": 300,
+        "human_flagged": 0.007,
+        "human_flagged_70": 0.003,
+        "ai_found": 0.26,
+        "auc": 0.91,
+        "auc_words": 0.908,
+        "auc_transformer": 0.865
+      },
+      {
+        "set": "DetectRL Google-PaLM",
+        "human": 299,
+        "ai": 300,
+        "human_flagged": 0.01,
+        "human_flagged_70": 0.003,
+        "ai_found": 0.457,
+        "auc": 0.92,
+        "auc_words": 0.914,
+        "auc_transformer": 0.886
+      },
+      {
+        "set": "DetectRL Llama-2-70b",
+        "human": 300,
+        "ai": 300,
+        "human_flagged": 0.007,
+        "human_flagged_70": 0.003,
+        "ai_found": 0.663,
+        "auc": 0.977,
+        "auc_words": 0.97,
+        "auc_transformer": 0.968
+      },
+      {
+        "set": "Human: UK student essays",
+        "human": 300,
+        "ai": 0,
+        "human_flagged": 0.0,
+        "human_flagged_70": 0.0
+      },
+      {
+        "set": "Human: TOEFL essays",
+        "human": 89,
+        "ai": 0,
+        "human_flagged": 0.034,
+        "human_flagged_70": 0.0
+      },
+      {
+        "set": "Human: English learners (ETS)",
+        "human": 300,
+        "ai": 0,
+        "human_flagged": 0.0,
+        "human_flagged_70": 0.0
+      },
+      {
+        "set": "Human: English learners (Lang-8)",
+        "human": 300,
+        "ai": 0,
+        "human_flagged": 0.0,
+        "human_flagged_70": 0.0
+      },
+      {
+        "set": "Human: English learners (PELIC)",
+        "human": 300,
+        "ai": 0,
+        "human_flagged": 0.007,
+        "human_flagged_70": 0.003
+      }
+    ]
+  }
+}

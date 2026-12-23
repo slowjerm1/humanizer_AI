@@ -141,7 +141,7 @@ def fit_calibration(
         from sklearn.metrics import brier_score_loss, roc_auc_score
     except ImportError as exc:  # pragma: no cover - depends on environment
         raise RuntimeError(
-            "Calibration requires scikit-learn. Install with: pip install 'humaniseai[ml]'"
+            "Calibration requires scikit-learn. Install with: pip install -e '.[ml]'"
         ) from exc
 
     # Data-driven band: human scores tend low, AI scores tend high. Use the
@@ -202,7 +202,7 @@ def fit_from_csv(
 
     from detection_engine.service import DetectionService
 
-    score_fn = score_fn or (lambda text: DetectionService(trained=False).score(text))
+    score_fn = score_fn or (lambda text: DetectionService(trained=False, use_transformer=False).score(text))
     pairs: list[tuple[float, int]] = []
     with Path(csv_path).open("r", encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)

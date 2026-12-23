@@ -112,10 +112,11 @@ def test_memory_probe_is_advisory():
 @pytest.mark.skipif(not perplexity.perplexity_available(), reason="extras missing")
 def test_perplexity_skips_when_memory_is_tight(monkeypatch):
     monkeypatch.setattr(perplexity, "has_free_memory", lambda _mb: False)
+    monkeypatch.setattr(perplexity, "roomy", lambda: False)
     perplexity._load.cache_clear()
     result = perplexity.compute_perplexity(TEXT)
     assert result["perplexity"] is None
-    assert "RAM" in result["note"]
+    assert "free memory" in result["note"]
 
 
 @pytest.mark.skipif(not similarity.similarity_available(), reason="extras missing")

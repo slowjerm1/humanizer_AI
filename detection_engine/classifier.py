@@ -161,7 +161,7 @@ def train_from_csv(
     except ImportError as exc:  # pragma: no cover - depends on environment
         raise RuntimeError(
             "Training requires scikit-learn and joblib. Install with: "
-            "pip install 'humaniseai[ml]'"
+            "pip install -e '.[ml]'"
         ) from exc
 
     from detection_engine.vectorizers import build_feature_union
